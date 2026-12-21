@@ -74,7 +74,14 @@ function game:GetService(k) return assert(self[k]) end
 local panels={}
 local dock = object("Dock")
 local button = {Click=signal(),SetActive=function() end}
-plugin = {Unloading=signal(),CreateToolbar=function() return {CreateButton=function() return button end} end,
+local toolButtons = {}
+local actions = {}
+plugin = {Unloading=signal(),CreateToolbar=function() return {CreateButton=function(_,id)
+        if id=="VFXToolKits" then return button end
+        toolButtons[id]={Click=signal(),SetActive=function() end}
+        return toolButtons[id]
+    end} end,
+    CreatePluginAction=function(_,id) actions[id]={Triggered=signal()} return actions[id] end,
     CreateDockWidgetPluginGuiAsync=function(self,id)
         if id=="VFXToolKits.Main" then return dock end
         local obj=object("Dock")
@@ -84,12 +91,15 @@ plugin = {Unloading=signal(),CreateToolbar=function() return {CreateButton=funct
     GetSetting=function(self,k) if k=="VFXToolKits.Accent" then return self.accent end return self.saved end, SetSetting=function(self,k,v) if k=="VFXToolKits.Accent" then self.accent=v else self.saved=v end end}
 local slots={}
 local oldGet,oldSet=plugin.GetSetting,plugin.SetSetting
+local function slotted(k)
+    return k=="VFXToolKits.HelpLanguage" or k=="VFXToolKits.Appearance5" or k=="VFXToolKits.LastTab" or k:match("^VFXToolKits%.Recipe")
+end
 function plugin:GetSetting(k)
-    if k=="VFXToolKits.HelpLanguage" or k=="VFXToolKits.Appearance5" or k:match("^VFXToolKits%.Recipe") then return slots[k] end
+    if slotted(k) then return slots[k] end
     return oldGet(self,k)
 end
 function plugin:SetSetting(k,v)
-    if k=="VFXToolKits.HelpLanguage" or k=="VFXToolKits.Appearance5" or k:match("^VFXToolKits%.Recipe") then slots[k]=v return end
+    if slotted(k) then slots[k]=v return end
     oldSet(self,k,v)
 end
 local modules={}
@@ -103,7 +113,7 @@ script={FindFirstChild=function() return {IsA=function() return true end,Clone=f
     end})
 end} end}
 local src = io.open("src/VFXToolKits.plugin.lua"):read("*a")
-local api = assert(load(src.."\nreturn {parseValue, plan, commit, readPresets}"))()
+local api = assert(load(src.."\nreturn {parseValue, plan, commit, readPresets, formatValue}"))()
 local parse = api[1]
 local function find(parent,key,kind)
     if kind=="TextButton" and parent.Visible==false then return nil end
@@ -678,3 +688,100 @@ press("Windows","Close tool windows")
 assert(not panels.Emit.Enabled)
 assert(history.starts==history.ends)
 print("Window, attribute, preview and timed runtime checks passed")
+
+-- 0.8: value round trips, reading live values, upgrades, shortcuts and runtime helpers.
+local fmt=api[5]
+assert(fmt(0.35)=="0.35" and fmt(true)=="true" and fmt(Color3.fromRGB(255,120,40))=="#FF7828")
+local curveSeq=NumberSequence.new({NumberSequenceKeypoint.new(0,1,0.5),NumberSequenceKeypoint.new(1,0,0)})
+assert(fmt(curveSeq)=="0:1~0.5 1:0" and parse("NumberSequence",fmt(curveSeq)).Keypoints[1].Envelope==0.5)
+assert(fmt(NumberRange.new(1,3))=="1, 3" and fmt(NumberRange.new(2,2))=="2")
+local gradientSeq=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(255,0,0)),ColorSequenceKeypoint.new(1,Color3.fromRGB(0,0,255))})
+assert(fmt(gradientSeq)=="0:#FF0000 1:#0000FF" and parse("ColorSequence",fmt(gradientSeq)).Keypoints[2].Time==1)
+
+local part=obj("Part")
+part.Transparency=0.25
+selectObjects({part})
+click("Edit")
+set("Property name","Transparency")
+set("New value","")
+assert(find(dock,"Current   ·   0.25"))
+click("Use current")
+assert(find(dock,"New value").Text=="0.25")
+set("New value","0.6")
+local starts=history.starts
+for _,fn in ipairs(find(dock,"New value").FocusLost) do fn(true) end
+assert(part.Transparency==0.6 and history.starts==starts+1)
+
+local live=obj("ParticleEmitter")
+live.Color=gradientSeq
+live.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,2,0),NumberSequenceKeypoint.new(0.5,4,1),NumberSequenceKeypoint.new(1,0,0)})
+selectObjects({live})
+click("Style")
+click("From selection")
+assert(find(dock,"#FF0000") and find(dock,"#800080") and find(dock,"#0000FF"))
+click("Load curve")
+assert(find(dock,"Time:value pairs").Text=="0:2 0.5:4~1 1:0")
+selectObjects({part})
+click("Load curve")
+assert(hasToast())
+
+local old={Name="VFXRuntime",VFXToolKitsVersion="0.7.0",GetAttribute=function(self,k) return self[k] end,IsA=function(_,k) return k=="ModuleScript" end}
+modules[1]=old
+click("Playback")
+click("Emit Code")
+assert(slots["VFXToolKits.LastTab"]==7)
+assert(find(dock,"Upgrade module") and find(dock,"VFXRuntime 0.7.0   /   Update available"))
+starts=history.starts
+click("Upgrade module")
+assert(old.Name=="VFXRuntime_0.7.0_backup" and #modules==3 and modules[3].VFXToolKitsVersion=="0.8.0")
+assert(history.starts==starts+1 and find(dock,"Install module"))
+click("Install module")
+assert(#modules==3 and history.starts==starts+1)
+
+selectObjects({})
+toolButtons["Emit FX"].Click:fire()
+assert(hasToast())
+assert(actions["VFXToolKits.EmitSelected"] and actions["VFXToolKits.StopPreview"])
+local wasOpen=dock.Enabled
+actions["VFXToolKits.TogglePanel"].Triggered:fire()
+assert(dock.Enabled==not wasOpen)
+actions["VFXToolKits.TogglePanel"].Triggered:fire()
+assert(dock.Enabled==wasOpen)
+
+-- Runtime: "Folder/Effect" paths, stop before timing fires, and spawn with cleanup.
+env.typeof=function(v) return type(v)=="table" and (v.type or (v.IsA and "Instance")) or type(v) end
+while #pendingCalls>0 do table.remove(pendingCalls,1)[2]() end
+local emittedBefore=one.emitted
+assert(VFX.emit("Impact"))
+assert(VFX.stop("Impact"))
+while #pendingCalls>0 do table.remove(pendingCalls,1)[2]() end
+assert(one.emitted==emittedBefore)
+assert(VFX.emit("Impact",{count=3}))
+while #pendingCalls>0 do table.remove(pendingCalls,1)[2]() end
+assert(one.emitted==emittedBefore+3)
+env.CFrame={new=function(p) return {type="CFrame",p=p} end}
+local spawned,spark
+local template=obj("Model")
+template.Name="Hit"
+function template:Clone()
+    local m=obj("Model")
+    m.Name="Hit"
+    spark=fx("ParticleEmitter","Spark")
+    spark.Lifetime=NumberRange.new(0.5,1)
+    function spark:IsDescendantOf(o) return o==m or o==world end
+    function m:GetDescendants() return {spark} end
+    function m:PivotTo(cf) self.pivot=cf end
+    function m:IsDescendantOf(w) return w==world end
+    function m:Destroy() self.dead=true end
+    spawned=m
+    return m
+end
+local host=VFX.spawn(template,env.CFrame.new(7),{count=5})
+assert(host==spawned and spawned.pivot.p==7 and spawned.Parent==world)
+local cleanup=pendingCalls[#pendingCalls][1]
+assert(cleanup>1.4 and cleanup<1.6)
+while #pendingCalls>0 do table.remove(pendingCalls,1)[2]() end
+assert(spark.emitted==5 and spawned.dead)
+assert(not pcall(VFX.spawn,template,nil)) -- warn() raises in this harness
+assert(history.starts==history.ends)
+print("0.8 checks passed: current values, live curves, upgrade, shortcuts, stop and spawn")

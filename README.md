@@ -1,10 +1,19 @@
 # VFXToolKits
 
-**0.7.0 · Floating windows · Roblox Studio · MIT**
+**0.8.0 · Quality of Life · Roblox Studio · MIT**
 
 Build an effect, preview it, then call it from a game script. The plugin includes its own small [VFXRuntime](runtime/VFXRuntime.lua). No external modules or web requests are needed.
 
-[Download the plugin](https://github.com/pize333/VFXTool-Kits/releases/download/v0.7.0/VFXToolKits-0.7.0.rbxmx) · [Guia em português](docs/GUIA-PT.md) · [Testing status](docs/TESTING.md)
+[Download the plugin](https://github.com/pize333/VFXTool-Kits/releases/download/v0.8.0/VFXToolKits-0.8.0.rbxmx) · [Guia em português](docs/GUIA-PT.md) · [Testing status](docs/TESTING.md)
+
+## New in 0.8
+
+- **Spawn effects anywhere.** `VFX.spawn(template, where)` clones an effect stored in ReplicatedStorage, places it at a position, part or character, plays it and deletes it when the last particle fades. `VFX.stop(target)` cancels pending timing. `VFX.emit("Effects/Impact")` accepts a short path.
+- **One-click upgrades.** Install module and Install Rock detect an older copy, rename it to `VFXRuntime_0.7.0_backup` and install the new one in a single Undo step. Nothing is deleted.
+- **Read before you write.** Edit shows the current value of the property when Value is empty. **Use current** copies it into the field, and **Enter** applies. In Style, **From selection** and **Load curve** read the selected effect's gradient and Size, WidthScale or Transparency curve.
+- **Faster in big places.** Selection and Undo updates run once per frame, skip hidden tools and share one descendant scan. The curve plot redraws once per frame while typing.
+- **Shortcuts.** The toolbar has **Emit FX** and **Stop FX**. Bind keys in **File → Advanced → Customize Shortcuts** by searching for VFXToolKits (Emit selected, Stop preview, Toggle panel).
+- Emit Code follows the selection while its tab is open, and the dock reopens on the last tool you used.
 
 ![Rock presets, Emit Code and Theme in three different palettes](docs/preview.png)
 
@@ -40,7 +49,7 @@ Click **Windows** next to **? Help**. Choose any combination of tools. Drag thei
 - **EmitCount** accepts 1–100 whole particles per burst. **EmitDelay** and **EmitDuration** are seconds from 0 to 30. Duration above zero uses Rate for particles. Zero duration produces no flash for beams, trails and lights. The default flash without an attribute is 0.25 seconds.
 - Apply timing replaces existing attributes of the same names. Check for other tools using these names. Studio Undo reverses property and attribute edits. Reset in Resize and Retime resets the input factor only.
 - The floating Emit preview accepts up to 200 effects and 1,000 estimated particles. It uses temporary, non-archivable copies. Keep previews stopped while editing the scene with other tools.
-- Install **VFXRuntime 0.7** to use per-effect timing in game. If ReplicatedStorage already contains an older VFXRuntime, back it up and rename it before installing the new one. Review any custom code before switching. Existing modules are never overwritten.
+- Install **VFXRuntime 0.8** to use per-effect timing in game. If ReplicatedStorage already contains an older VFXRuntime, the button reads **Upgrade module**: it renames the old copy (for example `VFXRuntime_0.7.0_backup`) and installs the new one in one Undo step. Two objects with the same name, or a non-module named VFXRuntime, are reported and left alone.
 - The separate Emit Code window uses the module. In Playback → Emit Code, the legacy Standalone snippet uses its own timing, not these attributes. Module options supply defaults for count and flash. A call-wide delay adds to each EmitDelay.
 
 
@@ -87,8 +96,8 @@ The first line loads Rock. Call the second line again from your ability. For exa
 
 1. Put a Part named `Impact` in Workspace. Add a ParticleEmitter and switch **Enabled** off so it only fires on demand.
 2. Select Impact. In **Playback → Emit Code**, click **Preview particles** for an immediate burst. Preview skips delay and flashes.
-3. In the place where you want the effect, click **Install module** once. It copies the bundled ModuleScript into ReplicatedStorage. An existing object with the same name is never overwritten. Studio Undo removes a new installation.
-4. Click **Generate Luau → Select code**, then press **Ctrl+C** or **Cmd+C**. Paste both lines into a LocalScript under StarterPlayer → StarterPlayerScripts and run Play.
+3. In the place where you want the effect, click **Install module** once. It copies the bundled ModuleScript into ReplicatedStorage. An older copy is renamed, never overwritten. Studio Undo removes a new installation.
+4. The code appears as soon as you select the effect. Click **Select code**, then press **Ctrl+C** or **Cmd+C**. Paste both lines into a LocalScript under StarterPlayer → StarterPlayerScripts and run Play.
 
 ```lua
 local VFX = require(game.ReplicatedStorage:WaitForChild("VFXRuntime"))
@@ -99,7 +108,20 @@ Think of `require` as importing a library in JavaScript. The second line calls a
 
 ```lua
 VFX.emit({"Effects", "Impact"}, {count = 20, delay = 0.1, flash = 0.4})
+VFX.emit("Effects/Impact")   -- same path, shorter
+VFX.stop("Effects/Impact")   -- cancel timing that has not fired yet
 ```
+
+**Reusable effects.** Keep a template in ReplicatedStorage (a Model, a Part, or a Folder of emitters and lights) and spawn a fresh copy each time. Parts are anchored and non-colliding. The copy is removed after its longest delay, duration and particle lifetime, plus half a second.
+
+```lua
+local VFX = require(game.ReplicatedStorage:WaitForChild("VFXRuntime"))
+local hit = game.ReplicatedStorage.Effects.Hit
+VFX.spawn(hit, game.Players.LocalPlayer.Character)  -- at the character
+VFX.spawn(hit, Vector3.new(0, 5, 0), {count = 20})   -- at a position
+```
+
+Options for `spawn`: `count`, `delay`, `flash` (same as emit), `parent` (default Workspace), `lifetime` (seconds before cleanup) and `keep = true` to skip cleanup.
 
 - **Burst** sets particles per emitter (1–100). **Delay** waits 0–30 seconds. **Flash** temporarily enables disabled beams, trails and lights for 0.01–10 seconds. Already enabled lights stay on. The module extends overlapping flashes to the latest call.
 - The local example runs for the player executing it. It does not replicate to all players. Generation accepts up to 200 effects and 1,000 particles per burst. The runtime waits up to 10 seconds per missing path segment.

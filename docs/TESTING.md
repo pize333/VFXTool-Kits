@@ -2,6 +2,18 @@
 
 Local smoke checks exercise the UI callbacks, parsers, a mixed selection, blocked writes, unavailable history, failed finalization, presets, five VFX setups, size keypoints and duplicate targets. Mock settings use an in-memory value. The test harness does not reproduce Roblox permissions, serialization, graphics, exact typography or Undo behavior.
 
+## 0.8 verification
+
+Native, in Studio (Place7, unpublished, temporary instances removed afterwards, place not saved):
+
+- VFXRuntime 0.8 ran as a ModuleScript in Edit. `spawn` with a Folder template created an anchored, non-colliding host Part at the requested position. The timed light was on at 0.15 s and off at 0.6 s, and the host was destroyed before 1.4 s. `emit("FXTest08/Group")` resolved the short path. `stop` before a 0.3 s EmitDelay kept the light off, and a later `emit` still played. A Model with a HumanoidRootPart was used as the position.
+- In Play, a client script spawned the template at the local character's HumanoidRootPart. The light turned on, the copy was cleaned up after 1.14 s, and 20 simultaneous spawns were all removed within 2 s. Output showed no errors from VFXRuntime (only messages from unrelated installed plugins).
+- `formatValue` produced editor text for real NumberSequence with envelope, ColorSequence, NumberRange, Vector2/3, EnumItem, boolean, BrickColor, UDim2 and an out-of-range Color3 (clamped). Color3:Lerp sampling gave #800080 between red and blue.
+
+Simulated (Lua 5.4, `tests/smoke.lua`): value round trips, current/mixed value hint, Use current, Enter to apply, gradient and curve loading, VFXRuntime upgrade with backup rename in one recording, repeated install, toolbar Emit FX with no selection, plugin action toggle, last-tab persistence, runtime string paths, stop and spawn cleanup.
+
+Not verified natively: the plugin dock itself. Plugin APIs are unavailable to the Studio MCP on an unpublished place, so the new buttons, plugin actions, shortcut binding, upgrade flow and Undo were not exercised in the real widget. The full plugin source was not compiled by Studio for 0.8; it parses as Lua 5.4 and avoids syntax that differs in Luau.
+
 ## 0.7 verification
 
 - Studio compiled the plugin inside an uncalled function. A separate test ran VFXRuntime with a detached Folder in place of Workspace. The beam started first, the emitter started after 0.3 seconds and ran for 0.55 seconds. Both stopped and the existing light remained enabled.

@@ -8,6 +8,7 @@ Build an effect, preview it, then call it from a game script. The plugin include
 
 ## New in 0.8
 
+- **Tools inside the viewport.** The panel, a one-row quick bar and small Timing, Resize, Retime, Color and Code windows float over the 3D scene, draggable and remembered. No explanatory text: just fields and buttons.
 - **Spawn effects anywhere.** `VFX.spawn(template, where)` clones an effect stored in ReplicatedStorage, places it at a position, part or character, plays it and deletes it when the last particle fades. `VFX.stop(target)` cancels pending timing. `VFX.emit("Effects/Impact")` accepts a short path.
 - **One-click upgrades.** Install module and Install Rock detect an older copy, rename it to `VFXRuntime_0.7.0_backup` and install the new one in a single Undo step. Nothing is deleted.
 - **Read before you write.** Edit shows the current value of the property when Value is empty. **Use current** copies it into the field, and **Enter** applies. In Style, **From selection** and **Load curve** read the selected effect's gradient and Size, WidthScale or Transparency curve.
@@ -15,9 +16,9 @@ Build an effect, preview it, then call it from a game script. The plugin include
 - **Shortcuts.** The toolbar has **Emit FX** and **Stop FX**. Bind keys in **File → Advanced → Customize Shortcuts** by searching for VFXToolKits (Emit selected, Stop preview, Toggle panel).
 - Emit Code follows the selection while its tab is open, and the dock reopens on the last tool you used.
 
-![Rock presets, Emit Code and Theme in three different palettes](docs/preview.png)
+![The 0.8 tools over the viewport: Timing, Resize, Retime, Color and Code windows, the quick bar and the main panel](docs/overlay.png)
 
-*Simulated interface previews rendered from the controls. [View the wide layout](docs/wide.png). Native dock verification is pending.*
+*Rendered from the plugin's own controls at their default positions (the Studio capture tool cannot see GUI drawn over the viewport). Checked in Studio from the user's screenshots: see [TESTING](docs/TESTING.md).*
 
 ## Install once in Studio
 

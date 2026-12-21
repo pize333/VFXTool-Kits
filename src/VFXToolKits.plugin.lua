@@ -604,10 +604,11 @@ do
         Main=function(vp,w) return vp.X-w-12,12 end,
         Windows=function(vp,w,h) return math.floor((vp.X-w)/2),vp.Y-h-12 end,
         Properties=function() return 12,12 end,
-        Resize=function() return 344,12 end,
-        Retime=function() return 604,12 end,
+        Resize=function() return 274,12 end,
+        Retime=function() return 534,12 end,
         Color=function(_,_,h) return 12,math.max(12,viewport().Y-h-12) end,
-        ["Emit Code"]=function(vp,_,h) return 276,vp.Y-h-12 end,
+        -- Above the quick bar (46 px + margins), so the two never overlap.
+        ["Emit Code"]=function(vp,_,h) return 274,vp.Y-h-70 end,
         Guide=function(vp,w,h) return math.floor((vp.X-w)/2),math.floor((vp.Y-h)/2) end,
     }
     local placers={}

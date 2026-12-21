@@ -30,7 +30,11 @@ Checked by the user in Studio, with real mouse input, on the build after those f
 
 Then, at the user's request, the tool windows were stripped of explanatory text (How it works card and Enable/Disable removed, Timing 250×156, Resize/Retime 248×148, Color 250×214, Code 400×150, bar one row 46 px, warnings as a pill above the window, 17 hint lines removed from the panel). Smoke-tested, including a check that no tool window holds a label longer than 12 characters; not yet seen in Studio.
 
-Not verified natively: the bare windows above, plugin actions and shortcut binding, the Install/Upgrade module flow, and text fit at 320 and 530 px. The Studio MCP key tool does not type characters into plugin TextBoxes, so the factor was set by script before the real Enter key.
+After a restart with the bare build, read by script in Studio (viewport 1490×801): all seven windows inside the viewport (Main 372×748, bar 469×46, Timing 250×184, Code 400×178, Resize and Retime 248×176, Color 250×242), no label or button with `TextFits = false`, no child extending past its window, no VFXToolKits errors in Output. The same check showed Code (y 611–789) overlapping the bar (y 743); Code now opens above the bar and Resize/Retime sit next to the narrower Timing window. That last placement change is smoke-tested and drawn in `docs/overlay.png`, not yet seen in Studio.
+
+`docs/overlay.png` is rendered from the plugin's control tree in the smoke-test mocks at the default positions (the MCP capture cannot see CoreGui). It is not a Studio screenshot.
+
+Not verified natively: plugin actions and shortcut binding, the Install/Upgrade module flow, and text fit at 320 and 530 px. The Studio MCP key tool does not type characters into plugin TextBoxes, so the factor was set by script before the real Enter key.
 
 ## 0.7 verification
 

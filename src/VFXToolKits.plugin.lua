@@ -1,4 +1,4 @@
--- VFXToolKits 0.6.0 | PizeVFX | MIT
+-- VFXToolKits 0.7.0 | PizeVFX | MIT
 assert(plugin, "VFXToolKits must run as a Roblox Studio plugin")
 
 local Selection = game:GetService("Selection")
@@ -299,7 +299,10 @@ local function commit(edits, title)
     if not ok or not token then return "Undo history busy. Nothing changed.", true end
     local count = 0
     for _, item in ipairs(edits) do
-        local wrote = pcall(function() item[1][item[2]] = item[3] end)
+        local wrote = pcall(function()
+            if item.attribute then item[1]:SetAttribute(item[2],item[3])
+            else item[1][item[2]]=item[3] end
+        end)
         if wrote then count = count + 1 end
     end
     if count>0 and clearScan then clearScan() end
@@ -464,6 +467,8 @@ local function control(parent,kind,str,x,y,w,scale,fraction,fill,color)
     end
     return obj
 end
+local notifyWindows,activeCopies
+activeCopies={}
 local report
 local function button(parent,str,y,fn,x,w,scale,fraction,fill,color)
     local b=control(parent,"TextButton",str,x or 16,y,w or -32,scale or 0,fraction or 1,fill,color)
@@ -496,7 +501,7 @@ root.Size=UDim2.fromScale(1,1)
 for i,h in ipairs({12,24,18,9}) do
     round(node(root,"Frame",16+(i-1)*6,24-h/2,4,h,mint),2)
 end
-text(node(root,"TextLabel",48,8,-152,30,nil,0,1),"VFXToolKits",21,ink,true)
+text(node(root,"TextLabel",44,8,-202,30,nil,0,1),"VFXToolKits",19,ink,true)
 local summary=label(root,"",37,muted,false,14)
 local footer=panel(root,7,0,-14,36)
 footer.Position=UDim2.new(0,7,1,-40)
@@ -516,6 +521,7 @@ toast.TextWrapped=true
 toast.Activated:Connect(function() toast.Visible=false end)
 local serial=0
 report=function(message,warning)
+    if notifyWindows then notifyWindows(message,warning) end
     status.Text=message
     status.TextColor3=warning and amber or muted
     serial=serial+1
@@ -740,7 +746,7 @@ local nested = false
 local function emitters()
     local found, seen = {}, {}
     local function add(obj)
-        if obj:IsA("ParticleEmitter") and not seen[obj] then
+        if obj:IsA("ParticleEmitter") and not seen[obj] and not activeCopies[obj] then
             seen[obj] = true
             table.insert(found,obj)
         end
@@ -1168,7 +1174,7 @@ do
         local result={edits={},matched=0,same=0,body=draft.Text}
         local seen={}
         local function add(obj)
-            if seen[obj] or not obj:IsA(kind) then return end
+            if seen[obj] or activeCopies[obj] or not obj:IsA(kind) then return end
             seen[obj]=true
             result.matched=result.matched+1
             for _,entry in ipairs(entries) do
@@ -1370,7 +1376,7 @@ end
 local function targets()
     local list,seen={},{}
     local function collect(obj)
-        if seen[obj] then return end
+        if seen[obj] or activeCopies[obj] then return end
         seen[obj]=true
         if obj:IsA("ParticleEmitter") or obj:IsA("Beam") or obj:IsA("Trail") or obj:IsA("Light") then
             table.insert(list,obj)
@@ -1430,7 +1436,7 @@ do
     for _,b in ipairs(inputs) do b:GetPropertyChangedSignal("Text"):Connect(invalidateCode) end
     local moduleMode=true
     local storage=game:GetService("ReplicatedStorage")
-    local version="0.5.0"
+    local version="0.7.0"
     local function installed()
         local existing
         for _,child in ipairs(storage:GetChildren()) do
@@ -1455,7 +1461,7 @@ do
         moduleStatus()
         local state=installed()
         if state=="ready" then return report("VFXRuntime is already installed.") end
-        if state=="conflict" then return report("ReplicatedStorage.VFXRuntime already exists. Check it first.",true) end
+        if state=="conflict" then return report("Name in use. Back up and rename the old module before upgrading.",true) end
         local template=script:FindFirstChild("VFXRuntime")
         if not template or not template:IsA("ModuleScript") then
             return report("Use the packaged plugin or add VFXRuntime under the plugin script.",true)
@@ -1934,10 +1940,363 @@ do
         guide.CanvasPosition=Vector2.new(0,0)
         guide.Visible=true
         helpButton.Text="×"
-    end,-94,78,1,0,surface,mint)
+    end,-76,66,1,0,surface,mint)
 end
 
+-- Independent Studio widgets. Persistent IDs let Studio remember docking and size.
+local syncWindows,stopPreview
+do
+    local windows,notes,readers={},{},{}
+    local function create(id,title,width,height)
+        local info=DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float,false,false,width,height,math.min(width,210),math.min(height,110))
+        local w=plugin:CreateDockWidgetPluginGuiAsync("VFXToolKits.Panel."..id,info)
+        w.Title=title
+        windows[id]=w
+        local pane=node(w,"ScrollingFrame",0,0,0,0,bg,0,1)
+        pane.Size=UDim2.fromScale(1,1)
+        pane.CanvasSize=UDim2.fromOffset(0,height)
+        pane.ScrollBarThickness=4
+        local note=label(pane,"",height-32,muted,false,13)
+        note.TextWrapped=true
+        note.Size=UDim2.new(1,-32,0,32)
+        note.TextTruncate=Enum.TextTruncate.None
+        notes[id]=note
+        return pane
+    end
+    local function open(id)
+        windows[id].Enabled=true
+        if readers[id] then readers[id]() end
+    end
+    local function visible(id)
+        return windows[id] and windows[id].Enabled
+    end
+    notifyWindows=function(msg,warning)
+        for id,n in pairs(notes) do
+            if visible(id) then
+                n.Text=msg
+                n.TextColor3=warning and amber or muted
+            end
+        end
+    end
+    local function selected()
+        local objects=targets()
+        if #objects<1 or #objects>200 then
+            report("Select 1–200 effects or their parent.",true)
+            return
+        end
+        return objects
+    end
+    local function write(edits,title)
+        stopPreview()
+        local msg,warning=commit(edits,title)
+        refresh()
+        syncWindows()
+        report(msg,warning)
+    end
+    local function setEnabled(enabled)
+        local list=selected()
+        if not list then return end
+        local edits={}
+        for _,o in ipairs(list) do
+            if o.Enabled~=enabled then table.insert(edits,{o,"Enabled",enabled}) end
+        end
+        write(edits,enabled and "Enable effects" or "Disable effects")
+    end
+    local names={"Emit","Properties","Emit Code","Resize","Retime","Color"}
+    local launch=create("Windows","VFXToolKits  /  Windows",304,253)
+    label(launch,"Floating tools",10,ink,true,18)
+    label(launch,"Drag a window by its Studio title bar.",35,muted)
+    for i,name in ipairs(names) do
+        local c=(i-1)%2
+        button(launch,name,65+38*math.floor((i-1)/2),function() open(name) end,16-12*c,-20,c/2,0.5)
+    end
+    button(launch,"Close tool windows",184,function()
+        stopPreview()
+        for _,name in ipairs(names) do windows[name].Enabled=false end
+    end)
+    local prop=create("Properties","Properties",320,400)
+    local amountLabel=label(prop,"Select effects",10,mint,true,16)
+    local input={}
+    local attrs={"EmitCount","EmitDelay","EmitDuration"}
+    local defaults={12,0,0}
+    local function read(o,i)
+        local val=o:GetAttribute(attrs[i])
+        if not finite(tonumber(val)) then return i==3 and not o:IsA("ParticleEmitter") and 0.25 or defaults[i] end
+        return tonumber(val)
+    end
+    for i,name in ipairs({"Burst count","Delay (s)","Duration (s)"}) do
+        local y=44+(i-1)*42
+        text(node(prop,"TextLabel",16,y,102,32),name,15,ink,true)
+        local box=field(prop,attrs[i],y)
+        box.Position=UDim2.fromOffset(122,y)
+        box.Size=UDim2.new(1,-138,0,32)
+        box.Name=attrs[i] input[i]=box
+    end
+    label(prop,"0 s = burst. Above 0 s uses particle Rate.",171,muted)
+    label(prop,"Mixed or blank fields stay unchanged.",193,muted)
+    readers.Properties=function()
+        local list=targets()
+        local on=0
+        for _,o in ipairs(list) do if o.Enabled then on=on+1 end end
+        amountLabel.Text=("%d effects   ·   %d enabled"):format(#list,on)
+        for i,b in ipairs(input) do
+            local v=list[1] and read(list[1],i)
+            for _,o in ipairs(list) do if v~=read(o,i) then v=nil break end end
+            b.Text=v and tostring(v) or ""
+            b.PlaceholderText=#list>0 and "Mixed" or attrs[i]
+        end
+    end
+    button(prop,"Apply timing",226,function()
+        local list=selected()
+        if not list then return end
+        local edits={}
+        for i,b in ipairs(input) do
+            if trim(b.Text)~="" then
+                local v=tonumber(b.Text)
+                if not finite(v) or v<0 or (i==1 and (v<1 or v>100 or v%1~=0)) or (i>1 and v>30) then
+                    return report("Count 1–100 whole. Delay and duration 0–30 s.",true)
+                end
+                for _,o in ipairs(list) do
+                    if (i~=1 or o:IsA("ParticleEmitter")) and o:GetAttribute(attrs[i])~=v then
+                        table.insert(edits,{o,attrs[i],v,attribute=true})
+                    end
+                end
+            end
+        end
+        write(edits,"Set effect timing")
+    end,16,-20,0,0.5,mint,bg)
+    button(prop,"Clear timing",226,function()
+        local list=selected()
+        if not list then return end
+        local edits={}
+        for _,o in ipairs(list) do
+            for _,key in ipairs(attrs) do
+                if o:GetAttribute(key)~=nil then table.insert(edits,{o,key,nil,attribute=true}) end
+            end
+        end
+        write(edits,"Clear effect timing")
+    end,4,-20,0.5,0.5)
+    label(prop,"Enabled   /   changes immediately",272,ink,true)
+    button(prop,"Enable",300,function() setEnabled(true) end,16,-20,0,0.5)
+    button(prop,"Disable",300,function() setEnabled(false) end,4,-20,0.5,0.5)
+    label(prop,"Timing applies to selection + descendants.",341,muted)
+    local emit=create("Emit","Emit",235,126)
+    local generation=0
+    local function discard(o)
+        if activeCopies[o] then activeCopies[o]=nil o:Destroy() end
+    end
+    stopPreview=function()
+        generation=generation+1
+        for o in pairs(activeCopies) do discard(o) end
+    end
+    local function preview()
+        stopPreview()
+        local id=generation
+        local list=selected()
+        if not list then return end
+        local total=0
+        for _,o in ipairs(list) do
+            local duration=read(o,3)
+            local count=read(o,1)
+            local delay=read(o,2)
+            if duration<0 or duration>30 or delay<0 or delay>30 or
+                (o:IsA("ParticleEmitter") and (count<1 or count>100 or count%1~=0)) then
+                return report("Check count and timing in Properties.",true)
+            end
+            if o:IsA("ParticleEmitter") then total=total+(duration>0 and o.Rate*duration or count) end
+        end
+        if total>1000 then return report("Preview limit: 1,000 estimated particles.",true) end
+        report("Preview scheduled. Stop clears copies.")
+        for _,source in ipairs(list) do
+            local delay,duration,count=read(source,2),read(source,3),read(source,1)
+            task.delay(delay,function()
+                if generation~=id or not source.Parent then return end
+                if duration==0 and not source:IsA("ParticleEmitter") then return end
+                local copy
+                local ok=pcall(function()
+                    copy=source:Clone()
+                    activeCopies[copy]=true
+                    copy:ClearAllChildren()
+                    for _,tag in ipairs(copy:GetTags()) do copy:RemoveTag(tag) end
+                    copy.Name="VFXToolKits Preview"
+                    copy.Archivable=false
+                    local burst=copy:IsA("ParticleEmitter") and duration==0
+                    copy.Enabled=not burst
+                    copy.Parent=source.Parent
+                    if burst then copy:Emit(count) end
+                    local tail=copy:IsA("ParticleEmitter") and copy.Lifetime.Max or (copy:IsA("Trail") and copy.Lifetime or 0)
+                    task.delay(duration,function()
+                        if not activeCopies[copy] then return end
+                        copy.Enabled=false
+                        task.delay(tail+0.1,function() discard(copy) end)
+                    end)
+                end)
+                if not ok then
+                    if copy then discard(copy) end
+                    report("Preview failed. Check Archivable and parent.",true)
+                end
+            end)
+        end
+    end
+    button(emit,"Emit",10,preview,16,-20,0,0.5,mint,bg)
+    button(emit,"Stop",10,function() stopPreview() report("Preview stopped.") end,4,-20,0.5,0.5)
+    button(emit,"Timing and Enabled",51,function() open("Properties") end)
+    windows.Emit:GetPropertyChangedSignal("Enabled"):Connect(function() if not visible("Emit") then stopPreview() end end)
+    local code=create("Emit Code","Emit Code",440,218)
+    label(code,"LocalScript   /   VFXRuntime 0.7",9,ink,true,16)
+    local snippet=field(code,"Select one Workspace effect or group",38)
+    snippet.Size=UDim2.new(1,-32,0,93)
+    snippet.TextSize=13
+    snippet.Font=Enum.Font.Code
+    snippet.TextWrapped=true
+    snippet.MultiLine=true
+    local generated=""
+    readers["Emit Code"]=function()
+        local roots=Selection:Get()
+        local path=#roots==1 and pathTo(roots[1])
+        generated=""
+        if path and #targets()>0 then
+            generated='local VFX = require(game.ReplicatedStorage:WaitForChild("VFXRuntime"))\nVFX.emit({'..table.concat(path,", ")..'})'
+        end
+        snippet.Text=generated
+        local module=game:GetService("ReplicatedStorage"):FindFirstChild("VFXRuntime")
+        local ready=module and module:IsA("ModuleScript") and module:GetAttribute("VFXToolKitsVersion")=="0.7.0"
+        notes["Emit Code"].Text=not ready and "Install VFXRuntime 0.7 via Module setup." or (generated~="" and "Uses timing from Properties." or "Select one unique Workspace path.")
+    end
+    button(code,"Select all",143,function()
+        readers["Emit Code"]()
+        if generated=="" then return report("Select one effect or model in Workspace.",true) end
+        snippet:CaptureFocus()
+        snippet.CursorPosition=#generated+1
+        snippet.SelectionStart=1
+        report("Copy with Ctrl+C or Cmd+C.")
+    end,16,-20,0,0.5,mint,bg)
+    button(code,"Module setup",143,function() widget.Enabled=true show(7) end,4,-20,0.5,0.5)
+    for _,id in ipairs({"Resize","Retime"}) do
+        local size=id=="Resize"
+        local pane=create(id,id,248,213)
+        label(pane,size and "Size and widths" or "Lifetime, delay and duration",8,ink,true,15)
+        local factor=field(pane,"Factor",82)
+        factor.Text="1"
+        columns(pane,{{"0.5"},{"1"},{"2"}},40,3,function(item) factor.Text=item[1] end)
+
+        local slider=node(pane,"TextButton",16,111,-32,20,nil,0,1)
+        slider.Text=""
+        local track=node(slider,"Frame",0,8,0,4,surface,0,1)
+        bind(track,"BackgroundColor3",function() return line end)
+        round(track,2)
+        local fill=node(slider,"Frame",0,8,0,4,mint,0,0.5)
+        local thumb=node(slider,"Frame",-6,4,12,12,mint,0.5,0)
+        round(thumb,6)
+        local function move()
+            local f=tonumber(factor.Text)
+            if not finite(f) or f<=0 then return end
+            local position=math.max(0,math.min(1,0.5+math.log(f)/math.log(16)))
+            thumb.Position=UDim2.new(position,-6,0,4)
+            fill.Size=UDim2.new(position,0,0,4)
+        end
+        local function drag(x)
+            local p=math.max(0,math.min(1,(x-slider.AbsolutePosition.X)/math.max(1,slider.AbsoluteSize.X)))
+            factor.Text=("%.2f"):format(16^(p-0.5))
+        end
+        factor:GetPropertyChangedSignal("Text"):Connect(move)
+        local dragging=false
+        slider.MouseButton1Down:Connect(function(x) dragging=true drag(x) end)
+        slider.MouseMoved:Connect(function(x) if dragging then drag(x) end end)
+        slider.MouseButton1Up:Connect(function() dragging=false end)
+        slider.MouseLeave:Connect(function() dragging=false end)
+        button(pane,id.." now",137,function()
+            local f=tonumber(factor.Text)
+            if not finite(f) or f<0.01 or f>10 then return report("Factor must be 0.01–10.",true) end
+            local list=selected()
+            if not list then return end
+            local edits={}
+            local function add(o,key,v,isAttr)
+                if isAttr and v>30 then error("Timing exceeds 30 seconds") end
+                if isAttr or o[key]~=v then table.insert(edits,{o,key,v,attribute=isAttr}) end
+            end
+            local ok=pcall(function()
+                for _,o in ipairs(list) do
+                    if size then
+                        if o:IsA("ParticleEmitter") then add(o,"Size",rescale(o.Size,"Size",f))
+                        elseif o:IsA("Beam") then add(o,"Width0",o.Width0*f) add(o,"Width1",o.Width1*f)
+                        elseif o:IsA("Trail") then add(o,"WidthScale",rescale(o.WidthScale,"Size",f))
+                        elseif o:IsA("Light") then add(o,"Range",o.Range*f) end
+                    else
+                        if o:IsA("ParticleEmitter") then add(o,"Lifetime",rescale(o.Lifetime,"Lifetime",f))
+                        elseif o:IsA("Trail") then add(o,"Lifetime",o.Lifetime*f) end
+                        for i=2,3 do
+                            local old=read(o,i)
+                            if old>0 and f~=1 then add(o,attrs[i],old*f,true) end
+                        end
+                    end
+                end
+            end)
+            if not ok then return report("Check lifetime or timing limits.",true) end
+            write(edits,id.." effects")
+        end,16,-104,0,1,mint,bg)
+        button(pane,"Reset",137,function() factor.Text="1" end,-80,64,1,0)
+    end
+    local color=create("Color","Color",250,282)
+    label(color,"Flat color   /   replaces gradients",8,ink,true)
+    local hex=field(color,"#RRGGBB",41)
+    hex.Text="#FF9763"
+    local chip=node(color,"Frame",16,82,-32,25,rgb(255,151,99),0,1)
+    round(chip,7)
+    local channels={255,151,99}
+    local handles={}
+    local function recolor(c)
+        chip.BackgroundColor3=c
+        channels={math.floor(c.R*255+0.5),math.floor(c.G*255+0.5),math.floor(c.B*255+0.5)}
+        for i,h in ipairs(handles) do
+            h.Position=UDim2.new(channels[i]/255,-5,0,5)
+        end
+    end
+    for index,component in ipairs({"R","G","B"}) do
+        local y=115+(index-1)*29
+        text(node(color,"TextLabel",16,y,20,22),component,14,muted,true)
+        local pad=node(color,"TextButton",42,y,-64,22,nil,0,1)
+        pad.Text=""
+        local rail=node(pad,"Frame",0,6,0,10,white,0,1)
+        round(rail,5)
+        shade(rail,{rgb(24,24,30),({rgb(255,65,74),rgb(51,247,144),rgb(65,153,255)})[index]},0)
+        local handle=node(pad,"Frame",-5,5,10,12,white,channels[index]/255,0)
+        round(handle,5)
+        handles[index]=handle
+        local down=false
+        local function adjust(x)
+            channels[index]=math.floor(0.5+255*math.clamp((x-pad.AbsolutePosition.X)/math.max(1,pad.AbsoluteSize.X),0,1))
+            hex.Text=("#%02X%02X%02X"):format(table.unpack(channels))
+        end
+        pad.MouseButton1Down:Connect(function(x) down=true adjust(x) end)
+        pad.MouseMoved:Connect(function(x) if down then adjust(x) end end)
+        pad.MouseButton1Up:Connect(function() down=false end)
+        pad.MouseLeave:Connect(function() down=false end)
+    end
+    hex:GetPropertyChangedSignal("Text"):Connect(function()
+        local c=parseValue("Color3",hex.Text)
+        if c then recolor(c) end
+    end)
+    button(color,"Apply color",207,function()
+        local c=parseValue("Color3",hex.Text)
+        if not c then return report("Enter a color such as #FF9763.",true) end
+        local list=selected()
+        if not list then return end
+        local edits={}
+        for _,o in ipairs(list) do table.insert(edits,{o,"Color",o:IsA("Light") and c or ColorSequence.new(c)}) end
+        write(edits,"Color effects")
+    end,16,-32,0,1,mint,bg)
+    syncWindows=function()
+        for id,fn in pairs(readers) do if visible(id) then fn() end end
+    end
+    button(root,"Windows",10,function() open("Windows") end,-159,77,1,0,surface,mint)
+    syncWindows()
+end
+
+
 local selectionChanged = Selection.SelectionChanged:Connect(function()
+    stopPreview()
+    syncWindows()
     resetLab()
     invalidateCode()
     clearAudit()
@@ -1945,10 +2304,11 @@ local selectionChanged = Selection.SelectionChanged:Connect(function()
     report("Ready")
     refresh()
 end)
-local function historyChanged() refreshRock() updateModuleStatus() clearAudit() invalidateCode() resetLab() clearScan() refresh() end
+local function historyChanged() stopPreview() syncWindows() refreshRock() updateModuleStatus() clearAudit() invalidateCode() resetLab() clearScan() refresh() end
 local undo = ChangeHistoryService.OnUndo:Connect(historyChanged)
 local redo = ChangeHistoryService.OnRedo:Connect(historyChanged)
 plugin.Unloading:Connect(function()
+    stopPreview()
     selectionChanged:Disconnect()
     undo:Disconnect()
     redo:Disconnect()

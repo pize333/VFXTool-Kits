@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 — Floating windows
+
+- Independent Emit, Properties, Emit Code, Resize, Retime and Color windows with theme support.
+- Per-effect burst count, start delay and continuous duration, with temporary preview copies.
+- VFXRuntime 0.7 reads saved timing attributes and preserves already enabled effects.
+
 ## 0.6.0 — Rock effects
 
 - Added Playback → Rocks with a one-click module installer and 17 preset snippets.

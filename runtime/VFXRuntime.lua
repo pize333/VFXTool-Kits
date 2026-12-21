@@ -1,4 +1,4 @@
--- VFXRuntime 0.5.0 | PizeVFX | MIT
+-- VFXRuntime 0.7.0 | PizeVFX | MIT
 -- Call VFX.emit(instance) or pass a list of names relative to Workspace.
 local VFX = {}
 local flashes = setmetatable({}, {__mode="k"})
@@ -49,13 +49,23 @@ function VFX.emit(target,options)
         local remaining,fx=1000,0
         for _,item in ipairs(items) do
             if fx>=200 then break end
-            if item:IsA("ParticleEmitter") and remaining>=count then
-                item:Emit(count)
-                remaining=remaining-count
-                fx=fx+1
-            elseif item:IsA("Beam") or item:IsA("Trail") or item:IsA("Light") then
-                pulse(item,flashSec)
-                fx=fx+1
+            local particle=item:IsA("ParticleEmitter")
+            if particle or item:IsA("Beam") or item:IsA("Trail") or item:IsA("Light") then
+                local duration=bounded(item:GetAttribute("EmitDuration"),particle and 0 or flashSec,0,30)
+                local delay=bounded(item:GetAttribute("EmitDelay"),0,0,30)
+                local n=math.floor(bounded(item:GetAttribute("EmitCount"),count,1,100))
+                local burst=particle and duration==0
+                if not burst or remaining>=n then
+                    if burst then remaining=remaining-n end
+                    fx=fx+1
+                    local function fire()
+                        if not item.Parent or not root:IsDescendantOf(workspace) then return end
+                        if item~=root and not item:IsDescendantOf(root) then return end
+                        if burst then item:Emit(n)
+                        elseif duration>0 then pulse(item,duration) end
+                    end
+                    if delay>0 then task.delay(delay,fire) else fire() end
+                end
             end
         end
     end)

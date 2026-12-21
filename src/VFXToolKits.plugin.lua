@@ -1,4 +1,4 @@
--- VFXToolKits 0.4.0 | PizeVFX | MIT
+-- VFXToolKits 0.5.0 | PizeVFX | MIT
 assert(plugin, "VFXToolKits must run as a Roblox Studio plugin")
 
 local Selection = game:GetService("Selection")
@@ -339,172 +339,253 @@ local function store(list)
 end
 
 -- All coordinates are relative to a row. Fractional columns resize with the dock.
-local rgb = Color3.fromRGB
-local bg, surface, line = rgb(25,43,37), rgb(105,131,119), rgb(113,139,126)
-local ink, muted, mint, amber = rgb(250,255,252), rgb(219,232,224), rgb(182,247,210), rgb(255,217,164)
-local accents = {mint, rgb(141,196,255),rgb(206,178,255),rgb(255,176,123),rgb(255,158,194)}
-local names = {"Mint","Sky","Lilac","Copper","Rose"}
-local okAccent, savedAccent = pcall(function() return plugin:GetSetting("VFXToolKits.Accent") end)
-local accent = okAccent and type(savedAccent)=="number" and accents[savedAccent] and savedAccent or 1
-mint = accents[accent]
-local themed = setmetatable({},{__mode="k"})
-local function node(parent, kind, x, y, w, h, color, scale, fraction)
-    local obj = Instance.new(kind)
-    obj.BorderSizePixel = 0
-    obj.Position = UDim2.new(scale or 0, x, 0, y)
-    obj.Size = UDim2.new(fraction or 0, w, 0, h)
-    if color==mint then themed[obj]="BackgroundColor3" end
-    obj.BackgroundColor3 = color or bg
-    obj.BackgroundTransparency = color and 0 or 1
-    obj.Parent = parent
+-- Appearance roles are independent from the colors authored in Style.
+local rgb=Color3.fromRGB
+local skins={
+    {"Orbit","#101421","#20283D","#8BEAD5","#F3F6FF","#485671"},
+    {"Plum","#1A1222","#342540","#EDADF9","#FFF3FF","#705485"},
+    {"Ember","#1C1616","#362624","#FFBA83","#FFF6ED","#775143"},
+    {"Sage","#16231F","#284239","#BAF6CD","#F1FFF7","#527965"},
+    {"Ice","#0D1926","#152F47","#8ACBFF","#ECFAFF","#416985"},
+    {"Paper","#E9EBF1","#FFFFFF","#2145AD","#172039","#A9B3C8"},
+}
+local themeKey="VFXToolKits.Appearance5"
+local function decodeSkin(raw)
+    if type(raw)~="string" then return end
+    local colors={}
+    for c in raw:gmatch("[^,]+") do table.insert(colors,c) end
+    if #colors~=7 then return end
+    for i=1,5 do if not colors[i]:match("^#%x%x%x%x%x%x$") then return end end
+    if not ({["0"]=true,["6"]=true,["12"]=true})[colors[6]] then return end
+    if colors[7]~="Auto" and colors[7]~="Top" then return end
+    return colors
+end
+local function presetColors(i)
+    local a=skins[i]
+    return {a[2],a[3],a[4],a[5],a[6],"12","Auto"}
+end
+local loaded,rawTheme=pcall(function() return plugin:GetSetting(themeKey) end)
+local config=loaded and decodeSkin(rawTheme) or nil
+if not config then
+    config=presetColors(1)
+    local ok,prior=pcall(function() return plugin:GetSetting("VFXToolKits.Accent") end)
+    local legacy={"#B6F7D2","#8DC4FF","#CEB2FF","#FFB07B","#FF9EC2"}
+    if ok and legacy[prior] then config[3]=legacy[prior] end
+end
+local function brightness(hex)
+    return (tonumber(hex:sub(2,3),16)*299+tonumber(hex:sub(4,5),16)*587+tonumber(hex:sub(6,7),16)*114)/1000
+end
+local bg,surface,mint,ink,line,muted,amber,contrast,buttonFill
+local function palette()
+    local colors={}
+    for i=1,5 do colors[i]=parseValue("Color3",config[i]) end
+    bg,surface,mint,ink,line=table.unpack(colors)
+    muted=ink:Lerp(surface,0.25)
+    amber=brightness(config[2])>145 and rgb(160,54,32) or rgb(255,174,137)
+    contrast=brightness(config[3])>145 and rgb(13,20,32) or rgb(255,255,255)
+    buttonFill=surface:Lerp(ink,0.085)
+end
+palette()
+local bindings=setmetatable({},{__mode="k"})
+local function bind(obj,prop,role)
+    bindings[obj]=bindings[obj] or {}
+    bindings[obj][prop]=role
+    obj[prop]=role()
+end
+local function node(parent,kind,x,y,w,h,color,scale,fraction)
+    local obj=Instance.new(kind)
+    obj.BorderSizePixel=0
+    obj.Position=UDim2.new(scale or 0,x,0,y)
+    obj.Size=UDim2.new(fraction or 0,w,0,h)
+    obj.BackgroundColor3=color or bg
+    if color==mint then bind(obj,"BackgroundColor3",function() return mint end) end
+    if color==bg then bind(obj,"BackgroundColor3",function() return bg end) end
+    obj.BackgroundTransparency=color and 0 or 1
+    obj.Parent=parent
     return obj
 end
-
--- Native glass surfaces: opaque backdrop, translucent cards, directional rim.
 local white=rgb(255,255,255)
 local function shade(parent,colors,angle)
     local gradient=Instance.new("UIGradient")
     local keys={}
-    for i,c in ipairs(colors) do
-        keys[i]=ColorSequenceKeypoint.new((i-1)/(#colors-1),c)
-    end
+    for i,c in ipairs(colors) do keys[i]=ColorSequenceKeypoint.new((i-1)/(#colors-1),c) end
     gradient.Color=ColorSequence.new(keys)
     gradient.Rotation=angle
     gradient.Parent=parent
 end
-local function round(obj,radius)
+local function round(obj,radius,custom)
     local corner=Instance.new("UICorner")
-    corner.CornerRadius=UDim.new(0,radius)
+    if custom then
+        bind(corner,"CornerRadius",function() return UDim.new(0,math.min(radius,tonumber(config[6]))) end)
+    else corner.CornerRadius=UDim.new(0,radius) end
     corner.Parent=obj
 end
-local function glass(obj,radius,opacity)
-    round(obj,radius)
-    obj.BackgroundTransparency=1-opacity
+local function frameStyle(obj,radius)
+    round(obj,radius,true)
     local rim=Instance.new("UIStroke")
     rim.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
     rim.Thickness=1
-    rim.Color=white
-    rim.Transparency=0.34
-    shade(rim,{white,rgb(125,155,136),rgb(58,79,68),rgb(149,177,160)},62)
+    bind(rim,"Color",function() return line end)
+    rim.Transparency=0.36
     rim.Parent=obj
 end
 local function panel(parent,x,y,w,h)
-    local card=node(parent,"Frame",x,y,w,h,rgb(110,132,122),0,1)
-    glass(card,16,0.70)
-    shade(card,{rgb(255,255,255),rgb(154,170,161),rgb(128,145,138),rgb(109,126,117),rgb(175,189,182)},38)
+    local card=node(parent,"Frame",x,y,w,h,surface,0,1)
+    bind(card,"BackgroundColor3",function() return surface end)
+    frameStyle(card,12)
     return card
 end
-local function text(obj, str, size, color, bold, align)
-    obj.Text = str
-    if color==mint then themed[obj]="TextColor3" end
-    obj.TextColor3 = color or ink
-    obj.TextSize = size or 14
-    obj.Font = bold and Enum.Font.SourceSansBold or Enum.Font.SourceSans
-    obj.TextXAlignment = align or Enum.TextXAlignment.Left
-    obj.TextTruncate = Enum.TextTruncate.AtEnd
+local function text(obj,str,size,color,bold,align)
+    obj.Text=str
+    local role=function() return ink end
+    if color==mint then role=function() return mint end
+    elseif color==muted then role=function() return muted end
+    elseif color==amber then role=function() return amber end end
+    bind(obj,"TextColor3",role)
+    obj.TextSize=size or 14
+    obj.Font=bold and Enum.Font.SourceSansBold or Enum.Font.SourceSans
+    obj.TextXAlignment=align or Enum.TextXAlignment.Left
+    obj.TextTruncate=Enum.TextTruncate.AtEnd
     return obj
 end
-
-local function label(parent, str, y, color, bold, size)
-    return text(node(parent, "TextLabel", 16,y,-32,22,nil,0,1),str,size,color,bold)
+local function label(parent,str,y,color,bold,size)
+    return text(node(parent,"TextLabel",16,y,-32,22,nil,0,1),str,size,color,bold)
 end
-
-local function control(parent, kind, str, x,y,w,scale,fraction,fill,color)
-    local obj = node(parent,kind,x,y,w,32,fill or surface,scale,fraction)
-    glass(obj,11,fill==mint and 0.98 or (kind=="TextBox" and 0.72 or 0.48))
-    if kind=="TextButton" then
-        shade(obj,{white,rgb(225,239,233),rgb(205,220,212)},72)
+local function control(parent,kind,str,x,y,w,scale,fraction,fill,color)
+    local obj=node(parent,kind,x,y,w,32,fill or surface,scale,fraction)
+    frameStyle(obj,8)
+    text(obj,str,15,color,true,Enum.TextXAlignment.Center)
+    if fill==mint then
+        bind(obj,"TextColor3",function() return contrast end)
+    elseif kind=="TextBox" then
+        bind(obj,"BackgroundColor3",function() return bg end)
+    else
+        bind(obj,"BackgroundColor3",function() return buttonFill end)
     end
-    return text(obj,str,15,color,true,Enum.TextXAlignment.Center)
+    return obj
 end
-
-local function button(parent, str, y, fn, x,w,scale,fraction,fill,color)
-    local b = control(parent,"TextButton",str,x or 16,y,w or -32,scale or 0,fraction or 1,fill,color)
-    b.Activated:Connect(fn)
+local report
+local function button(parent,str,y,fn,x,w,scale,fraction,fill,color)
+    local b=control(parent,"TextButton",str,x or 16,y,w or -32,scale or 0,fraction or 1,fill,color)
+    b.Activated:Connect(function()
+        local ok,err=pcall(fn)
+        if not ok then
+            report("Action failed. Check Output for details.",true)
+            warn("VFXToolKits: "..tostring(err))
+        end
+    end)
     return b
 end
-
-local function field(parent, hint, y)
-    local box = control(parent,"TextBox","",16,y,-32,0,1,rgb(27,47,40),ink)
-    box.TextXAlignment = Enum.TextXAlignment.Left
-    box.Font = Enum.Font.SourceSans
-    box.ClearTextOnFocus = false
-    box.PlaceholderText = hint
-    box.PlaceholderColor3 = muted
-    local padding = Instance.new("UIPadding")
-    padding.PaddingLeft = UDim.new(0,10)
-    padding.PaddingRight = UDim.new(0,10)
-    padding.Parent = box
-    box.Focused:Connect(function() box.BackgroundColor3 = rgb(39,71,57) end)
-    box.FocusLost:Connect(function() box.BackgroundColor3 = rgb(27,47,40) end)
+local function field(parent,hint,y)
+    local box=control(parent,"TextBox","",16,y,-32,0,1,bg,ink)
+    box.TextXAlignment=Enum.TextXAlignment.Left
+    box.Font=Enum.Font.SourceSans
+    box.ClearTextOnFocus=false
+    box.PlaceholderText=hint
+    bind(box,"PlaceholderColor3",function() return muted end)
+    local padding=Instance.new("UIPadding")
+    padding.PaddingLeft=UDim.new(0,10)
+    padding.PaddingRight=UDim.new(0,10)
+    padding.Parent=box
+    box.Focused:Connect(function() box.UIStroke.Color=mint end)
+    box.FocusLost:Connect(function() box.UIStroke.Color=line end)
     return box
 end
-
-local root = node(widget,"Frame",0,0,0,0,bg,0,1)
-root.Size = UDim2.fromScale(1,1)
-root.BackgroundColor3=white
-shade(root,{rgb(91,113,96),rgb(208,222,202),rgb(57,80,68),rgb(33,51,46),
-    rgb(47,68,57),rgb(183,204,172)},52)
-panel(root,7,6,-14,64)
-local nav=panel(root,7,76,-14,36)
+local root=node(widget,"Frame",0,0,0,0,bg,0,1)
+root.Size=UDim2.fromScale(1,1)
+for i,h in ipairs({12,24,18,9}) do
+    round(node(root,"Frame",16+(i-1)*6,24-h/2,4,h,mint),2)
+end
+text(node(root,"TextLabel",48,8,-152,30,nil,0,1),"VFXToolKits",21,ink,true)
+local summary=label(root,"",37,muted,false,14)
 local footer=panel(root,7,0,-14,36)
 footer.Position=UDim2.new(0,7,1,-40)
-for i, offset in ipairs({10,3,13}) do
-    node(root,"Frame",16,14+i*6,21,2,mint)
-    node(root,"Frame",16+offset,12+i*6,4,6,mint)
+local status=label(root,"",0,muted,false,14)
+status.Position=UDim2.new(0,16,1,-42)
+status.Size=UDim2.new(1,-32,0,40)
+status.TextWrapped=true
+status.TextTruncate=Enum.TextTruncate.None
+local toast=node(root,"TextButton",7,5,-14,54,rgb(123,42,49),0,1)
+round(toast,10,true)
+toast.ZIndex=50
+toast.Visible=false
+toast.TextSize=15
+toast.Font=Enum.Font.SourceSansBold
+toast.TextColor3=white
+toast.TextWrapped=true
+toast.Activated:Connect(function() toast.Visible=false end)
+local serial=0
+report=function(message,warning)
+    status.Text=message
+    status.TextColor3=warning and amber or muted
+    serial=serial+1
+    local id=serial
+    toast.Visible=warning==true
+    if warning then
+        toast.Text="!   "..message:gsub("[\r\n]"," "):sub(1,98).."    ×"
+        task.delay(6,function()
+            if serial==id and toast.Parent then toast.Visible=false end
+        end)
+    end
 end
-text(node(root,"TextLabel",47,10,-150,30,nil,0,1),"VFXToolKits",20,ink,true)
-local summary = label(root,"",40,mint,true,14)
-
-local status = label(root,"",0,muted,false,14)
-status.Position = UDim2.new(0,16,1,-42)
-status.Size = UDim2.new(1,-32,0,40)
-status.TextWrapped = true
-status.TextTruncate = Enum.TextTruncate.None
-
-local function report(message, warning)
-    status.Text = message
-    status.TextColor3 = warning and amber or muted
-end
-
-local pages, tabs = {}, {}
+local pages,tabs={},{}
 local sections={
     {{4,241},{250,157}},{{4,399},{409,143}},{{4,147}},
     {{4,286},{303,120},{430,122},{565,204}},
     {{4,224},{239,281},{526,101}},{{4,337},{345,193},{553,103}},
+    {{4,221},{233,373}},{{4,230},{242,303}},{{4,144},{156,385},{549,105}},
 }
+local groups={{"Create",1,5,6},{"Playback",2,4,7},{"Tools",3,8,9}}
+local nav,belongs,position,last={},{},{},{}
+for g,group in ipairs(groups) do
+    last[g]=group[2]
+    for i=2,4 do belongs[group[i]]=g position[group[i]]=i-2 end
+end
 local function layout()
-    local wide=root.AbsoluteSize.X>=520
-    nav.Position=UDim2.fromOffset(7,76)
-    nav.Size=wide and UDim2.fromOffset(102,292) or UDim2.new(1,-14,0,36)
+    local wide=root.AbsoluteSize.X>=520 and config[7]=="Auto"
     for i,page in ipairs(pages) do
         local tab=tabs[i]
-        tab.Position=wide and UDim2.fromOffset(14,84+(i-1)*47)
-            or UDim2.new((i-1)/6,11-(i-1)*3,0,79)
-        tab.Size=wide and UDim2.fromOffset(88,41) or UDim2.new(1/6,-7,0,30)
-        page.Position=wide and UDim2.fromOffset(112,72) or UDim2.fromOffset(0,112)
-        page.Size=wide and UDim2.new(1,-112,1,-116) or UDim2.new(1,0,1,-156)
+        local col=position[i]
+        tab.Position=wide and UDim2.fromOffset(8,107+col*38) or UDim2.new(col/3,8-col*4,0,98)
+        tab.Size=wide and UDim2.fromOffset(92,33) or UDim2.new(1/3,-12,0,31)
+        page.Position=wide and UDim2.fromOffset(104,98) or UDim2.fromOffset(0,134)
+        page.Size=wide and UDim2.new(1,-104,1,-142) or UDim2.new(1,0,1,-178)
     end
 end
+local active=1
 local function show(index)
-    for i, page in ipairs(pages) do
-        page.Visible = i == index
-        tabs[i].TextColor3 = i == index and mint or muted
-        tabs[i].BackgroundTransparency = i == index and 0.67 or 1
-        tabs[i].UIStroke.Enabled = i==index
+    active=index
+    local group=belongs[index]
+    last[group]=index
+    for i,b in ipairs(nav) do
+        b.BackgroundColor3=i==group and mint or surface
+        b.BackgroundTransparency=i==group and 0 or 0.2
+        b.TextColor3=i==group and contrast or muted
+        b.UIStroke.Enabled=false
+    end
+    for i,page in ipairs(pages) do
+        local on=i==index
+        tabs[i].Visible=belongs[i]==group
+        page.Visible=on
+        tabs[i].TextColor3=on and mint or muted
+        tabs[i].BackgroundColor3=on and buttonFill or bg
+        tabs[i].BackgroundTransparency=on and 0 or 0.35
+        tabs[i].UIStroke.Enabled=on
     end
 end
-for i, name in ipairs({"Edit","VFX","Presets","Tune","Style","Lab"}) do
-    tabs[i] = button(root,name,77, function() show(i) end,4-(i-1),-3,(i-1)/6,1/6)
-    tabs[i].TextSize = 14
-    tabs[i].BackgroundColor3=rgb(183,221,197)
-    local page = node(root,"ScrollingFrame",0,117,0,0,bg,0,1)
+for i,group in ipairs(groups) do
+    nav[i]=button(root,group[1],61,function() show(last[i]) end,8-(i-1)*4,-12,(i-1)/3,1/3)
+end
+for i,name in ipairs({"Edit","VFX","Presets","Tune","Style","Lab","Emit Code","Optimize","Theme"}) do
+    tabs[i]=button(root,name,77,function() show(i) end)
+    tabs[i].TextSize=14
+    local page=node(root,"ScrollingFrame",0,117,0,0,bg,0,1)
     page.BackgroundTransparency=1
     for _,bounds in ipairs(sections[i]) do panel(page,7,bounds[1],-14,bounds[2]) end
-    page.ScrollBarThickness = 4
-    page.ScrollBarImageColor3 = muted
-    page.CanvasSize = UDim2.fromOffset(0,412)
-    pages[i] = page
+    page.ScrollBarThickness=4
+    bind(page,"ScrollBarImageColor3",function() return muted end)
+    page.CanvasSize=UDim2.fromOffset(0,412)
+    pages[i]=page
 end
 root:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 layout()
@@ -1177,27 +1258,562 @@ do
     page.CanvasSize=UDim2.fromOffset(0,666)
 end
 
-local themeButton
-themeButton = button(root,names[accent],9,function()
-    accent = accent%#accents+1
-    mint = accents[accent]
-    for obj, key in pairs(themed) do
-        if obj.Parent and not (obj.Parent==strip) then obj[key]=mint end
+do
+    local page=pages[9]
+    local boxes,swatches={},{}
+    local radius,mode
+    local function fill(values)
+        for i,box in ipairs(boxes) do
+            box.Text=values[i]
+            swatches[i].BackgroundColor3=parseValue("Color3",values[i])
+        end
+        radius.Text="Corners   ·   "..values[6]
+        mode.Text="Navigation   ·   "..values[7]
     end
-    for i, page in ipairs(pages) do
-        tabs[i].TextColor3 = page.Visible and mint or muted
+    local function apply(values)
+        if math.abs(brightness(values[2])-brightness(values[4]))<75 or
+           math.abs(brightness(values[1])-brightness(values[4]))<75 or
+           math.abs(brightness(values[2])-brightness(values[3]))<42 then
+            return report("Increase text and accent contrast against both surfaces.",true)
+        end
+        config=values
+        palette()
+        for obj,props in pairs(bindings) do
+            if obj.Parent then
+                for prop,role in pairs(props) do obj[prop]=role() end
+            end
+        end
+        fill(config)
+        show(active)
+        layout()
+        refresh()
+        local ok=pcall(function()
+            local raw=table.concat(values,",")
+            plugin:SetSetting(themeKey,raw)
+            assert(plugin:GetSetting(themeKey)==raw)
+        end)
+        report(ok and "Appearance saved on this device." or "Theme applied for this session only.",not ok)
     end
-    themeButton.Text = names[accent]
-    local ok = pcall(function() plugin:SetSetting("VFXToolKits.Accent",accent) end)
-    report(ok and "Interface accent: "..names[accent] or "Accent changed for this session only.",not ok)
-end,-90,74,1,0,surface,mint)
+    label(page,"Workspace themes",13,ink,true,19)
+    label(page,"Choose a palette to apply it immediately.",38,muted)
+    columns(page,skins,67,3,function(skin)
+        for i,v in ipairs(skins) do
+            if v==skin then
+                local nextColors=presetColors(i)
+                nextColors[6],nextColors[7]=config[6],config[7]
+                apply(nextColors)
+            end
+        end
+    end)
+    label(page,"Custom palette",165,ink,true,18)
+    for i,title in ipairs({"Canvas","Panels","Accent","Text","Borders"}) do
+        local y=195+(i-1)*52
+        text(node(page,"TextLabel",16,y,75,32),title,15,muted,true)
+        local box=field(page,title.." hex",y)
+        box.Position=UDim2.fromOffset(94,y)
+        box.Size=UDim2.new(1,-152,0,32)
+        boxes[i]=box
+        local chip=node(page,"Frame",-48,y,32,32,white,1,0)
+        frameStyle(chip,8)
+        swatches[i]=chip
+        box:GetPropertyChangedSignal("Text"):Connect(function()
+            local hex=trim(box.Text)
+            if hex:match("^#%x%x%x%x%x%x$") then chip.BackgroundColor3=parseValue("Color3",hex) end
+        end)
+    end
+    radius=button(page,"",454,function()
+        local nextRadius={["0"]="6",["6"]="12",["12"]="0"}
+        radius.Text="Corners   ·   "..nextRadius[radius.Text:match("%d+$")]
+    end)
+    mode=button(page,"",496,function()
+        mode.Text=mode.Text:find("Auto") and "Navigation   ·   Top" or "Navigation   ·   Auto"
+    end)
+    fill(config)
+    button(page,"Save appearance",562,function()
+        local v={}
+        for i,b in ipairs(boxes) do
+            v[i]=trim(b.Text):upper()
+            if not v[i]:match("^#%x%x%x%x%x%x$") then return report("Use #RRGGBB in each color field.",true) end
+        end
+        v[6]=radius.Text:match("%d+$")
+        v[7]=mode.Text:match("(%a+)$")
+        apply(v)
+    end,16,-32,0,1,mint,bg)
+    button(page,"Restore defaults",605,function() apply(presetColors(1)) end)
+    page.CanvasSize=UDim2.fromOffset(0,665)
+
+end
+
+-- Resolve a single selected Workspace root without interpolating untrusted names as Luau.
+local function pathTo(obj)
+    local parts={}
+    local world=game:GetService("Workspace")
+    while obj and obj~=world do
+        local parent=obj.Parent
+        if not parent then return nil end
+        local matches=0
+        for _,v in ipairs(parent:GetChildren()) do
+            if v.Name==obj.Name then matches=matches+1 end
+        end
+        if matches~=1 then return nil end
+        local quoted=obj.Name:gsub('[%c"\\]',function(c) return ("\\%03d"):format(string.byte(c)) end)
+        table.insert(parts,1,'"'..quoted..'"')
+        obj=parent
+    end
+    if obj==world and #parts>0 then return parts end
+end
+local function targets()
+    local list,seen={},{}
+    local function collect(obj)
+        if seen[obj] then return end
+        seen[obj]=true
+        if obj:IsA("ParticleEmitter") or obj:IsA("Beam") or obj:IsA("Trail") or obj:IsA("Light") then
+            table.insert(list,obj)
+        end
+    end
+    for _,rootObj in ipairs(Selection:Get()) do
+        collect(rootObj)
+        for _,child in ipairs(rootObj:GetDescendants()) do collect(child) end
+    end
+    return list
+end
+
+local invalidateCode,updateModuleStatus
+do
+    local page=pages[7]
+    label(page,"Emit Code",13,ink,true,19)
+    label(page,"Select one Workspace effect or group.",39,muted)
+    local inputs={}
+    for i,pair in ipairs({{"Burst","12"},{"Delay (s)","0"},{"Flash (s)","0.25"}}) do
+        local col=i-1
+        text(node(page,"TextLabel",16-8*col,68,-16,22,nil,col/3,1/3),pair[1],14,muted,true)
+        local b=field(page,pair[1].." value",93)
+        b.Position=UDim2.new(col/3,16-8*col,0,93)
+        b.Size=UDim2.new(1/3,-16,0,32)
+        b.Text=pair[2]
+        inputs[i]=b
+    end
+    local stats=label(page,"Particles, beams, trails and lights",133,mint,true)
+    local viewport=node(page,"ScrollingFrame",16,355,-32,131,bg,0,1)
+    viewport.ScrollBarThickness=5
+    viewport.CanvasSize=UDim2.fromOffset(0,0)
+    viewport.ClipsDescendants=true
+    local output=field(viewport,"Generated Luau",0)
+    output.Position=UDim2.fromOffset(0,0)
+    viewport.AutomaticCanvasSize=Enum.AutomaticSize.Y
+    output.Size=UDim2.new(1,-6,0,131)
+    output.TextWrapped=true
+    output.AutomaticSize=Enum.AutomaticSize.Y
+    output.TextYAlignment=Enum.TextYAlignment.Top
+    output.Font=Enum.Font.Code
+    output.TextSize=13
+    output.TextEditable=true
+    output.MultiLine=true
+    output.TextTruncate=Enum.TextTruncate.None
+    output.ClipsDescendants=true
+    output.UIPadding.PaddingTop=UDim.new(0,8)
+    local generated=""
+    output:GetPropertyChangedSignal("Text"):Connect(function()
+        if output.Text~=generated then output.Text=generated end
+    end)
+    invalidateCode=function()
+        generated=""
+        viewport.CanvasPosition=Vector2.new(0,0)
+        output.Text=""
+        stats.Text="Particles, beams, trails and lights"
+    end
+    for _,b in ipairs(inputs) do b:GetPropertyChangedSignal("Text"):Connect(invalidateCode) end
+    local moduleMode=true
+    local storage=game:GetService("ReplicatedStorage")
+    local version="0.5.0"
+    local function installed()
+        local existing
+        for _,child in ipairs(storage:GetChildren()) do
+            if child.Name=="VFXRuntime" then
+                if existing or not child:IsA("ModuleScript") or child:GetAttribute("VFXToolKitsVersion")~=version then
+                    return "conflict"
+                end
+                existing=child
+            end
+        end
+        return existing and "ready" or "missing"
+    end
+    local moduleInfo=label(page,"",245,mint,true,15)
+    local function moduleStatus()
+        local state=installed()
+        moduleInfo.Text=state=="ready" and "VFXRuntime   /   Installed" or
+            (state=="conflict" and "Name in use   /   No overwrite" or "VFXRuntime   /   Install once per place")
+    end
+    updateModuleStatus=moduleStatus
+    moduleStatus()
+    button(page,"Install module",278,function()
+        moduleStatus()
+        local state=installed()
+        if state=="ready" then return report("VFXRuntime is already installed.") end
+        if state=="conflict" then return report("ReplicatedStorage.VFXRuntime already exists. Check it first.",true) end
+        local template=script:FindFirstChild("VFXRuntime")
+        if not template or not template:IsA("ModuleScript") then
+            return report("Use the packaged plugin or add VFXRuntime under the plugin script.",true)
+        end
+        local copy=template:Clone()
+        copy:SetAttribute("VFXToolKitsVersion",version)
+        local msg,warning=commit({{copy,"Parent",storage}},"Install VFXRuntime")
+        if not copy.Parent then copy:Destroy() end
+        moduleStatus()
+        report(not warning and "VFXRuntime added to ReplicatedStorage. Undo to remove." or msg,warning)
+    end,16,-20,0,0.5)
+    local toggle
+    toggle=button(page,"Mode: Module",278,function()
+        moduleMode=not moduleMode
+        toggle.Text=moduleMode and "Mode: Module" or "Mode: Standalone"
+        invalidateCode()
+        moduleStatus()
+        report(moduleMode and "Short code uses VFXRuntime." or "Standalone code needs no module.")
+    end,4,-20,0.5,0.5)
+    local function generate(previewOnly)
+        invalidateCode()
+        local selected=Selection:Get()
+        if #selected~=1 then return report("Select one Workspace object.",true) end
+        local path=pathTo(selected[1])
+        if not path then return report("Use a unique path under Workspace. Check sibling names.",true) end
+        local n,d,t=tonumber(inputs[1].Text),tonumber(inputs[2].Text),tonumber(inputs[3].Text)
+        if not finite(n) or n%1~=0 or n<1 or n>100 or not finite(d) or d<0 or d>30
+            or not finite(t) or t<0.01 or t>10 then
+            return report("Burst 1–100 (integer), delay 0–30 s, flash 0.01–10 s.",true)
+        end
+        local all=targets()
+        local particles,flashCount={},0
+        for _,obj in ipairs(all) do
+            if obj:IsA("ParticleEmitter") then table.insert(particles,obj) elseif not obj.Enabled then flashCount=flashCount+1 end
+        end
+        if #all==0 or #all>200 or #particles*n>1000 then
+            return report("Use 1–200 effects and up to 1,000 particles per burst.",true)
+        end
+        stats.Text=("Effects %d   ·   Particles %d   ·   Flashes %d"):format(#all,#particles*n,flashCount)
+        if previewOnly then
+            if #particles==0 then return report("Preview requires a particle emitter.",true) end
+            local ok=0
+            for _,obj in ipairs(particles) do
+                if pcall(function() obj:Emit(n) end) then ok=ok+1 end
+            end
+            return report(("Instant preview: %d of %d emitters."):format(ok,#particles),ok<#particles)
+        end
+        if moduleMode then
+            moduleStatus()
+            if installed()=="conflict" then return report("Name conflict. Verify VFXRuntime or choose Standalone.",true) end
+            local params={}
+            if n~=12 then table.insert(params,"count = "..n) end
+            if d~=0 then table.insert(params,"delay = "..d) end
+            if t~=0.25 then table.insert(params,"flash = "..t) end
+            local options=#params>0 and (", {"..table.concat(params,", ").."}") or ""
+            local names=path
+            generated='local VFX = require(game.ReplicatedStorage:WaitForChild("VFXRuntime"))\nVFX.emit({'..table.concat(names,", ")..'}'..options..')'
+            output.Text=generated
+            if installed()~="ready" then return report("Install module once before running this code.",true) end
+            return report("Copy both lines into a LocalScript.")
+        end
+        local steps={"-- VFXToolKits | StarterPlayerScripts","local root = workspace"}
+        for _,piece in ipairs(path) do
+            table.insert(steps,"root = root:WaitForChild("..piece..", 10)")
+            table.insert(steps,'if not root then warn("Missing VFX path") return end')
+        end
+        table.insert(steps,([=[
+local count, delaySec, flashSec = %d, %.8g, %.8g
+local function play(effect)
+    task.delay(delaySec, function()
+        if not effect:IsDescendantOf(workspace) then return end
+        local items = effect:GetDescendants()
+        table.insert(items, 1, effect)
+        local remaining, flashes = 1000, 0
+        for _, item in ipairs(items) do
+            if item:IsA("ParticleEmitter") and remaining >= count then
+                item:Emit(count)
+                remaining = remaining - count
+            elseif flashes < 200 and (item:IsA("Beam") or item:IsA("Trail") or item:IsA("Light")) and not item.Enabled then
+                flashes = flashes + 1
+                item.Enabled = true
+                task.delay(flashSec, function()
+                    if item.Parent then item.Enabled = false end
+                end)
+            end
+        end
+    end)
+end
+play(root)]=]):format(n,d,t))
+        generated=table.concat(steps,"\n")
+        output.Text=generated
+        report("Generated locally. Select all, then copy.")
+    end
+    button(page,"Generate Luau",171,function() generate(false) end,16,-20,0,0.5,mint,bg)
+    button(page,"Preview particles",171,function() generate(true) end,4,-20,0.5,0.5)
+    label(page,"LocalScript   /   StarterPlayerScripts",321,ink,true,16)
+    button(page,"Select code",499,function()
+        if output.Text=="" then return report("Generate Luau first.",true) end
+        output:CaptureFocus()
+        output.CursorPosition=#output.Text+1
+        output.SelectionStart=1
+        report("Press Ctrl+C or Cmd+C to copy all lines.")
+    end)
+    label(page,"Module: install once in ReplicatedStorage.",542,muted)
+    label(page,"Standalone: paste without a module.",567,muted)
+    page.CanvasSize=UDim2.fromOffset(0,618)
+end
+
+-- Compare visual settings only within one parent and class. Never destroy instances.
+local duplicateFields={
+    ParticleEmitter="Acceleration Brightness Color Drag EmissionDirection FlipbookBlendFrames FlipbookFramerate FlipbookLayout FlipbookMode FlipbookSizeX FlipbookSizeY FlipbookStartRandom Lifetime LightEmission LightInfluence LocalTransparencyModifier LockedToPart Orientation Rate Rotation RotSpeed Shape ShapeInOut ShapePartial ShapeStyle Size Speed SpreadAngle Squash Texture TextureContent TimeScale Transparency VelocityInheritance WindAffectsDrag ZOffset",
+    Beam="Attachment0 Attachment1 Brightness Color CurveSize0 CurveSize1 FaceCamera LightEmission LightInfluence LocalTransparencyModifier Segments Texture TextureContent TextureLength TextureMode TextureSpeed Transparency Width0 Width1 ZOffset",
+    Trail="Attachment0 Attachment1 Brightness Color FaceCamera Lifetime LightEmission LightInfluence LocalTransparencyModifier MaxLength MinLength Texture TextureContent TextureLength TextureMode Transparency WidthScale",
+    PointLight="Brightness Color Range Shadows",
+    SpotLight="Angle Brightness Color Face Range Shadows",
+    SurfaceLight="Angle Brightness Color Face Range Shadows",
+}
+local function sameLook(a,b)
+    for key in duplicateFields[a.ClassName]:gmatch("%S+") do
+        if a[key]~=b[key] then return false end
+    end
+    return true
+end
+local function analyze(list,limit,mute)
+    local result={edits={},copies={},total=0,after=0,protected=0,active=0,beams=0,changes={},unreadable=0}
+    local buckets,emitters,retained={}, {},0
+    local function change(obj,key,v)
+        if v~=obj[key] then
+            table.insert(result.edits,{obj,key,v,obj[key]})
+            table.insert(result.changes,("%s   %s → %s    %s"):format(key,tostring(obj[key]),tostring(v),obj:GetFullName()))
+        end
+    end
+    for _,o in ipairs(list) do
+        if o.Enabled then
+            result.active=result.active+1
+            local particle=o:IsA("ParticleEmitter")
+            if particle then result.total=result.total+o.Rate end
+            local locked=not o.Parent or not duplicateFields[o.ClassName] or next(o:GetAttributes())~=nil
+                or #o:GetTags()>0 or #o:GetChildren()>0
+            if locked then
+                result.protected=result.protected+1
+                if particle then retained=retained+o.Rate end
+            else
+                local parent=o.Parent
+                buckets[parent]=buckets[parent] or {}
+                local key=o.ClassName.."|"..o.Name.."|"..tostring(particle and o.Rate or "")
+                local group=buckets[parent][key] or {}
+                buckets[parent][key]=group
+                local twin
+                for _,candidate in ipairs(group) do
+                    local ok,equal=pcall(sameLook,candidate,o)
+                    if not ok then result.unreadable=result.unreadable+1 break end
+                    if equal then twin=candidate break end
+                end
+                if twin then
+                    table.insert(result.copies,{o,twin})
+                else
+                    table.insert(group,o)
+                end
+                if twin and mute then
+                    change(o,"Enabled",false)
+                elseif particle and o.Rate>0 then
+                    table.insert(emitters,o)
+                elseif o:IsA("Beam") and o.CurveSize0==0 and o.CurveSize1==0 then
+                    local floor=math.max(10,#o.Color.Keypoints-1,#o.Transparency.Keypoints-1)
+                    if o.Segments>floor then
+                        change(o,"Segments",floor)
+                        result.beams=result.beams+1
+                    end
+                end
+            end
+        end
+    end
+    local total=0
+    for _,o in ipairs(emitters) do total=total+o.Rate end
+    local ratio=1
+    if total>0 and retained<limit then ratio=math.min(1,(limit-retained)/total) end
+    result.after=retained+total*ratio
+    result.blocked=retained>=limit and result.after>limit
+    for _,o in ipairs(emitters) do
+        if ratio<1 then change(o,"Rate",o.Rate*ratio) end
+    end
+    return result
+end
+local function samePlan(a,b)
+    if not a or not b or #a.edits~=#b.edits or #a.copies~=#b.copies or a.total~=b.total or a.active~=b.active then return false end
+    for i,row in ipairs(a.edits) do
+        for j=1,4 do if row[j]~=b.edits[i][j] then return false end end
+    end
+    for i,pair in ipairs(a.copies) do
+        if pair[1]~=b.copies[i][1] or pair[2]~=b.copies[i][2] then return false end
+    end
+    return true
+end
+local clearAudit
+do
+    local page=pages[8]
+    local mute,reviewed,idx=false,nil,1
+    label(page,"VFX optimizer",13,ink,true,19)
+    label(page,"Selection + descendants   /   total particles per s",39,muted)
+    local limit=field(page,"Rate budget",68)
+    limit.Text="120"
+    columns(page,{{"Mobile",60},{"Balanced",120},{"High",240}},110,3,function(p) limit.Text=tostring(p[2]) end)
+    local switch
+    switch=button(page,"Duplicates   /   Keep all",151,function()
+        mute=not mute
+        switch.Text=mute and "Duplicates   /   Disable copies" or "Duplicates   /   Keep all"
+        clearAudit()
+    end)
+    local info=label(page,"",252,ink,true,17)
+    local rates=label(page,"",281,mint,true,16)
+    local meter=node(page,"Frame",16,311,-32,8,bg,0,1)
+    round(meter,4)
+    local bar=node(meter,"Frame",0,0,0,8,mint)
+    round(bar,4)
+    local details=label(page,"",329,muted)
+    local safe=label(page,"",352,muted)
+    local row=label(page,"",385,ink,true)
+    local change=label(page,"",409,muted)
+    local function display(delta)
+        if not reviewed then return end
+        local n=#reviewed.changes
+        if n==0 then row.Text="No proposed changes" change.Text="" return end
+        idx=(idx+delta-1)%n+1
+        row.Text=("Review   /   %d of %d"):format(idx,n)
+        change.Text=reviewed.changes[idx]
+    end
+    clearAudit=function()
+        reviewed=nil
+        info.Text="Ready to analyze"
+        rates.Text="No changes until you apply."
+        details.Text="Tagged effects and attributes are protected."
+        safe.Text="Straight beams keep at least 10 segments."
+        row.Text,change.Text="",""
+        bar.Size=UDim2.fromScale(0,1)
+    end
+    clearAudit()
+    limit:GetPropertyChangedSignal("Text"):Connect(clearAudit)
+    local function inspect()
+        local cap=tonumber(limit.Text)
+        if not finite(cap) or cap<1 or cap>100000 then return nil,"Use a budget of 1–100000." end
+        local list=targets()
+        if #list==0 or #list>500 then return nil,"Select 1–500 effects, including descendants." end
+        return analyze(list,cap,mute)
+    end
+    button(page,"Analyze",192,function()
+        clearAudit()
+        local r,err=inspect()
+        if not r then return report(err,true) end
+        reviewed=r
+        idx=1
+        info.Text=("Active %d   /   Possible copies %d"):format(r.active,#r.copies)
+        rates.Text=("%.1f → %.1f / s     −%.0f%%"):format(r.total,r.after,100*(r.total-r.after)/math.max(r.total,0.001))
+        bar.Size=UDim2.fromScale(r.after/math.max(0.001,r.total),1)
+        details.Text=("Protected %d   ·   Beams to simplify %d"):format(r.protected,r.beams)
+        safe.Text=mute and "Copies will be disabled. Check layered effects." or "Copies kept. No instances will be deleted."
+        for _,pair in ipairs(r.copies) do
+            table.insert(r.changes,"Possible copy   /   "..pair[1]:GetFullName())
+        end
+        display(0)
+        if r.blocked then return report("Protected emitters use the budget. Rates kept.",true) end
+        if r.unreadable>0 then return report("Some duplicate comparisons were unavailable.",true) end
+        report(("Changes proposed: %d. Review before applying."):format(#r.edits))
+    end,16,-20,0,0.5)
+    button(page,"Optimize now",192,function()
+        if not reviewed then return report("Analyze the selection before optimizing.",true) end
+        local nextPlan,err=inspect()
+        local valid=samePlan(reviewed,nextPlan)
+        clearAudit()
+        if not valid then return report(err or "Effects changed. Analyze again.",true) end
+        local msg,warning=commit(nextPlan.edits,"Optimize VFX")
+        refresh()
+        report(msg,warning)
+    end,4,-20,0.5,0.5,mint,bg)
+    button(page,"Previous",444,function() display(-1) end,16,-20,0,0.5)
+    button(page,"Next",444,function() display(1) end,4,-20,0.5,0.5)
+    label(page,"Rate estimate only. Use Undo to restore.",489,muted)
+    label(page,"Disabled effects and bursts are excluded.",512,muted)
+    page.CanvasSize=UDim2.fromOffset(0,558)
+end
+
+-- Contextual help opens over the current tool. Closing it preserves all drafts.
+do
+    local guide=node(root,"ScrollingFrame",0,60,0,0,bg,0,1)
+    guide.Size=UDim2.new(1,0,1,-104)
+    guide.ScrollBarThickness=4
+    guide.CanvasSize=UDim2.fromOffset(0,482)
+    guide.Visible=false
+    local language="EN"
+    local ok,v=pcall(function() return plugin:GetSetting("VFXToolKits.HelpLanguage") end)
+    if ok and v=="PT" then language=v end
+    local help={
+        {"Edit","Change one property","Select objects. Choose a quick pick or enter a property and value.","Try Transparency = 0.35. Check how many objects will change, then click Apply changes.","Editar uma propriedade","Selecione objetos e escolha um atalho ou digite a propriedade e o valor.","Exemplo: Transparency = 0.35. Confira a quantidade e use Apply changes para aplicar."},
+        {"VFX","Set up an effect","Select a particle emitter, beam, trail or light. Quick setup buttons change matching objects immediately.","Copy selected emitter saves a temporary snapshot. Paste look copies appearance. Paste motion copies movement.","Configurar um efeito","Selecione um emissor, feixe, rastro ou luz. Os atalhos mudam os objetos compatíveis na hora.","Copy selected emitter copia um emissor. Paste look cola o visual. Paste motion cola o movimento."},
+        {"Presets","Reuse a single setting","Prepare a value in Edit. Name it here and click Save preset. It stays on this device.","Click a saved row to load it in Edit. Nothing changes in the scene until you apply.","Reutilizar um ajuste","Prepare um valor em Edit. Dê um nome aqui e use Save preset para salvar neste dispositivo.","Clique em um ajuste salvo para abrir em Edit. A cena só muda quando você aplicar."},
+        {"Tune","Scale or preview particles","Pick emitters. Scope can include everything inside a model. Size × 1.25 makes particles 25% larger immediately.","Emit once shows a temporary burst. Limit rates lowers continuous emission immediately. Use Undo to revert property changes.","Ajustar partículas","Selecione emissores. Scope inclui objetos dentro do modelo. Size × 1.25 aumenta o tamanho em 25% na hora.","Emit once mostra uma rajada temporária. Limit rates reduz a emissão contínua imediatamente. Use Desfazer para reverter ajustes."},
+        {"Style","Design a color or size curve","Time goes from birth (0) to end (1). A point like 0.5:2 sets size 2 halfway through. Add ~0.3 for variation.","Pick Pulse, then Size. Check the draft in Edit before applying. Review gradient works the same way for colors.","Desenhar uma curva","O tempo vai de 0 (início) a 1 (fim). O ponto 0.5:2 dá tamanho 2 na metade da vida. Use ~0.3 para variar.","Escolha Pulse e depois Size. Confira em Edit antes de aplicar. Review gradient faz o mesmo com cores."},
+        {"Lab","Apply several settings together","Choose a recipe and matching effects. Each line sets one property. Rate=20 means 20 particles per second.","Review recipe compares old and new values. Apply recipe writes them together. Save slot replaces a local recipe.","Combinar vários ajustes","Escolha uma receita e efeitos compatíveis. Cada linha ajusta uma propriedade. Rate=20 significa 20 partículas por segundo.","Review recipe compara os valores. Apply recipe aplica tudo junto. Save slot substitui uma receita local."},
+        {"Emit Code","Play an effect in your game","Select one group in Workspace. Burst is particles per emitter. Delay is the wait before firing. Flash is how long disabled lights, beams and trails turn on.","Install module once. Generate Luau → Select code → Ctrl+C. Paste into a LocalScript in StarterPlayerScripts. Call VFX.emit again to replay.","Disparar um efeito no jogo","Selecione um grupo em Workspace. Burst é a quantidade por emissor. Delay é a espera e Flash é a duração das luzes, feixes e rastros desligados.","Use Install module uma vez. Generate Luau → Select code → Ctrl+C. Cole em um LocalScript em StarterPlayerScripts. Repita VFX.emit para disparar de novo."},
+        {"Optimize","Reduce continuous effects","Select a model. Choose a total rate and click Analyze. It estimates particles per second and checks straight beams and possible duplicates.","Review with Next. Optimize now applies changes with Undo. Disable copies is optional. Matching layers can be intentional. No objects are deleted.","Reduzir a emissão","Selecione um modelo. Escolha o limite total e clique em Analyze. Ele estima partículas por segundo e procura feixes retos e possíveis duplicatas.","Confira em Next. Optimize now aplica e permite desfazer. Disable copies é opcional. Camadas iguais podem ser intencionais. Nada é excluído."},
+        {"Theme","Customize the workspace","Pick a theme to apply it now. For custom colors type a hex code such as #8BEAD5. Corners changes how rounded controls look.","Auto moves the menu to the side on wide docks. Top keeps it above the tools. Save appearance only changes your local interface.","Personalizar o painel","Clique num tema ou digite cores como #8BEAD5. Corners ajusta os cantos dos controles.","Auto move o menu para a lateral em painéis largos. Top mantém o menu no topo. Save appearance salva apenas a interface local."},
+    }
+    panel(guide,7,6,-14,246)
+    local title=label(guide,"",14,mint,true,18)
+    local first=label(guide,"",45,ink,false,15)
+    local second=label(guide,"",140,ink,false,15)
+    for _,l in ipairs({first,second}) do
+        l.Size=UDim2.new(1,-32,0,97)
+        l.TextWrapped=true
+        l.TextTruncate=Enum.TextTruncate.None
+        l.TextYAlignment=Enum.TextYAlignment.Top
+    end
+    local jump=label(guide,"",264,ink,true,17)
+    local close,lang,helpButton
+    local function syncHelp()
+        local data=help[active]
+        local j=language=="EN" and 2 or 5
+        title.Text=data[j]
+        first.Text=data[j+1]
+        second.Text=data[j+2]
+        jump.Text=j==2 and "Open a tool" or "Abrir ferramenta"
+        close.Text=(j==2 and "Back to " or "Voltar para ")..data[1]
+        lang.Text=j==2 and "Português" or "English"
+    end
+    local function leave()
+        guide.Visible=false
+        for _,t in ipairs(nav) do t.Visible=true end
+        show(active)
+        helpButton.Text="? Help"
+    end
+    for i,data in ipairs(help) do
+        local col=(i-1)%3
+        button(guide,data[1],294+math.floor((i-1)/3)*39,function()
+            active=i
+            leave()
+        end,16-8*col,-16,col/3,1/3)
+    end
+    close=button(guide,"",422,leave,16,-20,0,0.5,mint,bg)
+    lang=button(guide,"",422,function()
+        language=language=="EN" and "PT" or "EN"
+        syncHelp()
+        pcall(function() plugin:SetSetting("VFXToolKits.HelpLanguage",language) end)
+    end,4,-20,0.5,0.5)
+    helpButton=button(root,"? Help",10,function()
+        if guide.Visible then leave() return end
+        for _,t in ipairs(nav) do t.Visible=false end
+        for i,t in ipairs(tabs) do t.Visible=false pages[i].Visible=false end
+        syncHelp()
+        guide.CanvasPosition=Vector2.new(0,0)
+        guide.Visible=true
+        helpButton.Text="×"
+    end,-94,78,1,0,surface,mint)
+end
+
 local selectionChanged = Selection.SelectionChanged:Connect(function()
     resetLab()
+    invalidateCode()
+    clearAudit()
     clearScan()
     report("Ready")
     refresh()
 end)
-local function historyChanged() resetLab() clearScan() refresh() end
+local function historyChanged() updateModuleStatus() clearAudit() invalidateCode() resetLab() clearScan() refresh() end
 local undo = ChangeHistoryService.OnUndo:Connect(historyChanged)
 local redo = ChangeHistoryService.OnRedo:Connect(historyChanged)
 plugin.Unloading:Connect(function()
@@ -1207,7 +1823,7 @@ plugin.Unloading:Connect(function()
 end)
 widget:GetPropertyChangedSignal("Enabled"):Connect(function()
     toolbarButton:SetActive(widget.Enabled)
-    if widget.Enabled then refresh() end
+    if widget.Enabled then refresh() updateModuleStatus() end
 end)
 toolbarButton.Click:Connect(function() widget.Enabled = not widget.Enabled end)
 toolbarButton:SetActive(widget.Enabled)

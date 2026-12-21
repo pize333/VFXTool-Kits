@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 — Quality of Life
+
+- Grouped navigation with per-tool help in English and Portuguese.
+- Six local themes, five color roles, corner shape and navigation preferences.
+- Dismissible error notifications and an action status line.
+- Two-line Emit Code with a bundled, optional VFXRuntime and a standalone fallback.
+- Reviewable rate, beam and duplicate optimization. No instance deletion.
+
 ## 0.4.0 — Effect recipes
 
 - Added rounded sage panels, adaptive navigation and a line plot with key markers.

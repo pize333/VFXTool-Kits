@@ -599,8 +599,10 @@ local function enter(id,key,value)
     field:GetPropertyChangedSignal("Text"):fire()
 end
 click("Windows")
-for _,id in ipairs({"Properties","Emit","Emit Code","Resize","Retime","Color"}) do
-    press("Windows",id)
+-- The launcher is now one compact bar; Emit and Stop live on it directly.
+assert(panels.Emit==nil)
+for id,key in pairs({Properties="Timing",["Emit Code"]="Code",Resize="Resize",Retime="Retime",Color="Color"}) do
+    press("Windows",key)
     assert(panels[id].Enabled)
 end
 selectObjects({group})
@@ -631,6 +633,15 @@ assert(one.Lifetime.Max==1 and one:GetAttribute("EmitDelay")==0.15 and one:GetAt
 enter("Color","#RRGGBB","#FFAA77")
 press("Color","Apply color")
 assert(tostring(one.Color.Keypoints)=="#ffaa77")
+-- Enter in a floating field applies, the same as its button.
+enter("Color","#RRGGBB","#112233")
+for _,fn in ipairs(find(panels.Color,"#RRGGBB").FocusLost) do fn(true) end
+assert(tostring(one.Color.Keypoints)=="#112233")
+enter("Resize","Factor","2")
+for _,fn in ipairs(find(panels.Resize,"Factor").FocusLost) do fn(true) end
+assert(one.Size.Keypoints[1].Value==8)
+for _,fn in ipairs(find(panels.Resize,"Factor").FocusLost) do fn(false) end
+assert(one.Size.Keypoints[1].Value==8)
 local delayed={}
 task.delay=function(t,f) table.insert(delayed,{t,f}) end
 local copy
@@ -642,21 +653,21 @@ function one:Clone()
     function copy:RemoveTag() end
     return copy
 end
-press("Emit","Emit")
+press("Windows","Emit")
 assert(delayed[1][1]==0.15)
 table.remove(delayed,1)[2]()
 assert(copy.Enabled and not copy.emitted and not copy.Archivable)
 table.remove(delayed,1)[2]()
 assert(not copy.Enabled)
-press("Emit","Stop")
+press("Windows","Stop")
 assert(copy.dead)
 one:SetAttribute("EmitDuration",0)
 one:SetAttribute("EmitDelay",0)
 delayed={}
-press("Emit","Emit")
+press("Windows","Emit")
 table.remove(delayed,1)[2]()
 assert(copy.emitted==15 and not copy.Enabled)
-press("Emit","Stop")
+press("Windows","Stop")
 assert(copy.dead)
 one.Enabled=false
 one:SetAttribute("EmitDuration",0.4)
@@ -684,8 +695,8 @@ selectObjects({group})
 enter("Retime","Factor","0.5")
 enter("Resize","Factor","2")
 if type(onPanels)=="function" then onPanels(panels) end
-press("Windows","Close tool windows")
-assert(not panels.Emit.Enabled)
+press("Windows","Close")
+assert(not panels.Properties.Enabled and panels.Windows.Enabled)
 assert(history.starts==history.ends)
 print("Window, attribute, preview and timed runtime checks passed")
 

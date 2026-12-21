@@ -9,6 +9,9 @@
 - Selection and Undo updates are coalesced to once per frame, skip hidden tools and share one descendant scan, capped once the 500-effect limit is certain. The curve plot redraws once per frame.
 - Toolbar **Emit FX** and **Stop FX** buttons and three rebindable plugin actions (Emit selected, Stop preview, Toggle panel).
 - Emit Code regenerates with the selection while its tab is open. The dock remembers the last tool.
+- Cleaner UI: the groups sit in one segmented track, the active tool shows an accent underline (a left bar in the wide side rail), buttons brighten on hover, and text uses Builder Sans with a Source Sans fallback.
+- The Windows launcher became the compact **VFX bar**: Emit, Stop, Timing, Resize, Retime, Color, Code, Panel and Close in one row. The separate Emit window is gone.
+- Enter applies in Timing, Resize, Retime and Color. Properties says what to select when nothing is selected. From selection and Load curve also read the first effect inside a selected part or model.
 
 ## 0.7.0 — Floating windows
 

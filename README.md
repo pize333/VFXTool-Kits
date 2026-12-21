@@ -29,7 +29,7 @@ If building from source, use [the plugin Script](src/VFXToolKits.plugin.lua) and
 
 ## Floating windows
 
-Click **Windows** next to **? Help**. Choose any combination of tools. Drag their Studio title bars to place them around your viewport or dock them. They are native Studio widgets, so exact title bar appearance and minimum sizes depend on Studio.
+Click **Windows** next to **? Help** to open the compact **VFX bar**: **Emit** and **Stop** play the selection, and **Timing**, **Resize**, **Retime**, **Color** and **Code** open their tools. **Panel** brings back the main dock and **Close** hides the tool windows. Press Enter in any field to apply it. Drag their Studio title bars to place them around your viewport or dock them. They are native Studio widgets, so exact title bar appearance and minimum sizes depend on Studio.
 
 ![Independent Emit, Properties, Resize, Retime, Color and Emit Code controls](docs/windows.png)
 

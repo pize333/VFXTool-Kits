@@ -32,7 +32,7 @@ VFX.spawn(game.ReplicatedStorage.Effects.Hit, game.Players.LocalPlayer.Character
 
 ## Usar as janelas flutuantes
 
-Clique em **Windows** no topo do plugin. Abra **Properties**, **Emit** e **Emit Code**. Arraste pela barra de título para posicionar as janelas.
+Clique em **Windows** no topo do plugin para abrir a **VFX bar**. **Emit** e **Stop** tocam a seleção. **Timing**, **Resize**, **Retime**, **Color** e **Code** abrem as ferramentas. Enter aplica o campo. Arraste pela barra de título para posicionar as janelas.
 
 1. Selecione um ParticleEmitter com Rate 30. Clique em **Disable** para interromper a emissão automática. Enable e Disable alteram a cena na hora.
 2. Em Properties, use Delay 0.2 e Duration 0.5. Clique em **Apply timing** e depois em **Emit**. A emissão espera 0,2 segundo e funciona por meio segundo. As partículas já lançadas duram até o fim de Lifetime.

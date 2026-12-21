@@ -493,6 +493,19 @@ local function panel(parent,x,y,w,h)
     frameStyle(card,12)
     return card
 end
+-- Builder Sans is Studio's current UI face. Older builds fall back to Source Sans.
+local face
+do
+    local uiFont,uiBold
+    pcall(function()
+        uiFont=Font.new("rbxasset://fonts/families/BuilderSans.json")
+        uiBold=Font.new("rbxasset://fonts/families/BuilderSans.json",Enum.FontWeight.Bold)
+    end)
+    face=function(obj,bold)
+        if uiFont then obj.FontFace=bold and uiBold or uiFont
+        else obj.Font=bold and Enum.Font.SourceSansBold or Enum.Font.SourceSans end
+    end
+end
 local function text(obj,str,size,color,bold,align)
     obj.Text=str
     local role=function() return ink end
@@ -501,7 +514,7 @@ local function text(obj,str,size,color,bold,align)
     elseif color==amber then role=function() return amber end end
     bind(obj,"TextColor3",role)
     obj.TextSize=size or 14
-    obj.Font=bold and Enum.Font.SourceSansBold or Enum.Font.SourceSans
+    face(obj,bold)
     obj.TextXAlignment=align or Enum.TextXAlignment.Left
     obj.TextTruncate=Enum.TextTruncate.AtEnd
     return obj
@@ -534,12 +547,17 @@ local function button(parent,str,y,fn,x,w,scale,fraction,fill,color)
             warn("VFXToolKits: "..tostring(err))
         end
     end)
+    -- Hover brightens the outline so every control reads as clickable.
+    if b.MouseEnter then
+        b.MouseEnter:Connect(function() b.UIStroke.Transparency=0 end)
+        b.MouseLeave:Connect(function() b.UIStroke.Transparency=0.36 end)
+    end
     return b
 end
 local function field(parent,hint,y)
     local box=control(parent,"TextBox","",16,y,-32,0,1,bg,ink)
     box.TextXAlignment=Enum.TextXAlignment.Left
-    box.Font=Enum.Font.SourceSans
+    face(box,false)
     box.ClearTextOnFocus=false
     box.PlaceholderText=hint
     bind(box,"PlaceholderColor3",function() return muted end)
@@ -570,7 +588,7 @@ round(toast,10,true)
 toast.ZIndex=50
 toast.Visible=false
 toast.TextSize=15
-toast.Font=Enum.Font.SourceSansBold
+face(toast,true)
 toast.TextColor3=white
 toast.TextWrapped=true
 toast.Activated:Connect(function() toast.Visible=false end)
@@ -589,7 +607,7 @@ report=function(message,warning)
         end)
     end
 end
-local pages,tabs={},{}
+local pages,tabs,indicators={},{},{}
 local sections={
     {{4,241},{250,157}},{{4,399},{409,143}},{{4,147}},
     {{4,286},{303,120},{430,122},{565,204}},
@@ -612,6 +630,9 @@ local function layout()
         local count=#groups[belongs[i]]-1
         tab.Position=wide and UDim2.fromOffset(8,107+col*38) or UDim2.new(col/count,8-col*(12/count),0,98)
         tab.Size=wide and UDim2.fromOffset(92,33) or UDim2.new(1/count,-4-24/count,0,31)
+        -- Accent bar: left edge in the side rail, underline in the top row.
+        indicators[i].Position=wide and UDim2.new(0,0,0.2,0) or UDim2.new(0.2,0,1,-3)
+        indicators[i].Size=wide and UDim2.new(0,3,0.6,0) or UDim2.new(0.6,0,0,3)
         page.Position=wide and UDim2.fromOffset(104,98) or UDim2.fromOffset(0,134)
         page.Size=wide and UDim2.new(1,-104,1,-142) or UDim2.new(1,0,1,-178)
     end
@@ -627,7 +648,7 @@ local function show(index)
     last[group]=index
     for i,b in ipairs(nav) do
         b.BackgroundColor3=i==group and mint or surface
-        b.BackgroundTransparency=i==group and 0 or 0.2
+        b.BackgroundTransparency=i==group and 0 or 1
         b.TextColor3=i==group and contrast or muted
         b.UIStroke.Enabled=false
     end
@@ -635,18 +656,27 @@ local function show(index)
         local on=i==index
         tabs[i].Visible=belongs[i]==group
         page.Visible=on
-        tabs[i].TextColor3=on and mint or muted
-        tabs[i].BackgroundColor3=on and buttonFill or bg
-        tabs[i].BackgroundTransparency=on and 0 or 0.35
-        tabs[i].UIStroke.Enabled=on
+        tabs[i].TextColor3=on and ink or muted
+        tabs[i].BackgroundColor3=buttonFill
+        tabs[i].BackgroundTransparency=on and 0.45 or 1
+        tabs[i].UIStroke.Enabled=false
+        indicators[i].Visible=on
     end
 end
+-- Groups sit in one segmented track; the active segment is filled with the accent.
+do
+    local track=node(root,"Frame",8,58,-16,38,surface,0,1)
+    bind(track,"BackgroundColor3",function() return surface end)
+    frameStyle(track,10)
+end
 for i,group in ipairs(groups) do
-    nav[i]=button(root,group[1],61,function() show(last[i]) end,8-(i-1)*4,-12,(i-1)/3,1/3)
+    nav[i]=button(root,group[1],61,function() show(last[i]) end,13-(i-1)*22/3,-22/3-4,(i-1)/3,1/3)
 end
 for i,name in ipairs({"Edit","VFX","Presets","Tune","Style","Lab","Emit Code","Optimize","Theme","Rocks"}) do
     tabs[i]=button(root,name,77,function() show(i) end)
     tabs[i].TextSize=14
+    indicators[i]=node(tabs[i],"Frame",0,0,0,0,mint,0,0)
+    round(indicators[i],2)
     local page=node(root,"ScrollingFrame",0,117,0,0,bg,0,1)
     page.BackgroundTransparency=1
     for _,bounds in ipairs(sections[i]) do panel(page,7,bounds[1],-14,bounds[2]) end
@@ -1023,11 +1053,27 @@ loadColors(palettes[1])
 columns(style,palettes,108,3,loadColors)
 -- Read the live sequence back so existing effects can be tweaked, not retyped.
 local function selectionValue(keys)
-    for _, obj in ipairs(Selection:Get()) do
+    local function read(obj)
         for _, key in ipairs(keys) do
             local ok, v = pcall(function() return obj[key] end)
             if ok and v ~= nil and (typeof(v) == "NumberSequence" or typeof(v) == "ColorSequence") then
                 return v, key
+            end
+        end
+    end
+    local selected = Selection:Get()
+    for _, obj in ipairs(selected) do
+        local v, key = read(obj)
+        if v then return v, key end
+    end
+    -- A selected part or model: use the first effect inside it.
+    for _, obj in ipairs(selected) do
+        local ok, list = pcall(function() return obj:GetDescendants() end)
+        if ok then
+            for i, child in ipairs(list) do
+                if i > 300 then break end
+                local v, key = read(child)
+                if v then return v, key end
             end
         end
     end
@@ -2173,18 +2219,39 @@ do
         end
         write(edits,enabled and "Enable effects" or "Disable effects")
     end
-    local names={"Emit","Properties","Emit Code","Resize","Retime","Color"}
-    local launch=create("Windows","VFXToolKits  /  Windows",304,253)
-    label(launch,"Floating tools",10,ink,true,18)
-    label(launch,"Drag a window by its Studio title bar.",35,muted)
-    for i,name in ipairs(names) do
-        local c=(i-1)%2
-        button(launch,name,65+38*math.floor((i-1)/2),function() open(name) end,16-12*c,-20,c/2,0.5)
+    -- One compact bar: play controls, then the floating tools, then code and the main panel.
+    local names={"Properties","Emit Code","Resize","Retime","Color"}
+    local launch=create("Windows","VFX bar",500,76)
+    local x=12
+    for _,item in ipairs({
+        {"Emit",function() emitPreview() end,true},
+        {"Stop",function() stopPreview() report("Preview stopped.") end},
+        false,
+        {"Timing",function() open("Properties") end},
+        {"Resize",function() open("Resize") end},
+        {"Retime",function() open("Retime") end},
+        {"Color",function() open("Color") end},
+        false,
+        {"Code",function() open("Emit Code") end},
+        {"Panel",function() widget.Enabled=true end},
+        {"Close",function()
+            stopPreview()
+            for _,name in ipairs(names) do windows[name].Enabled=false end
+        end},
+    }) do
+        if item then
+            local w=14+7*#item[1]
+            local b=button(launch,item[1],8,item[2],x,w,0,0,item[3] and mint or nil,item[3] and bg or nil)
+            b.Size=UDim2.fromOffset(w,30)
+            b.TextSize=13
+            x=x+w+4
+        else
+            local bar=node(launch,"Frame",x+3,14,1,18,surface)
+            bind(bar,"BackgroundColor3",function() return line end)
+            x=x+11
+        end
     end
-    button(launch,"Close tool windows",184,function()
-        stopPreview()
-        for _,name in ipairs(names) do windows[name].Enabled=false end
-    end)
+    launch.CanvasSize=UDim2.fromOffset(x+8,76)
     local prop=create("Properties","Properties",320,400)
     local amountLabel=label(prop,"Select effects",10,mint,true,16)
     local input={}
@@ -2209,7 +2276,8 @@ do
         local list=targets()
         local on=0
         for _,o in ipairs(list) do if o.Enabled then on=on+1 end end
-        amountLabel.Text=("%d effects   ·   %d enabled"):format(#list,on)
+        amountLabel.Text=#list==0 and "Select an effect or a model with effects"
+            or ("%d effects   ·   %d enabled"):format(#list,on)
         for i,b in ipairs(input) do
             local v=list[1] and read(list[1],i)
             for _,o in ipairs(list) do if v~=read(o,i) then v=nil break end end
@@ -2217,7 +2285,14 @@ do
             b.PlaceholderText=#list>0 and "Mixed" or attrs[i]
         end
     end
-    button(prop,"Apply timing",226,function()
+    local function enterApplies(box,fn)
+        box.FocusLost:Connect(function(enterPressed)
+            if not enterPressed then return end
+            local ok,err=pcall(fn)
+            if not ok then report("Action failed. Check Output for details.",true) warn("VFXToolKits: "..tostring(err)) end
+        end)
+    end
+    local function applyTiming()
         local list=selected()
         if not list then return end
         local edits={}
@@ -2235,7 +2310,9 @@ do
             end
         end
         write(edits,"Set effect timing")
-    end,16,-20,0,0.5,mint,bg)
+    end
+    button(prop,"Apply timing",226,applyTiming,16,-20,0,0.5,mint,bg)
+    for _,b in ipairs(input) do enterApplies(b,applyTiming) end
     button(prop,"Clear timing",226,function()
         local list=selected()
         if not list then return end
@@ -2251,7 +2328,6 @@ do
     button(prop,"Enable",300,function() setEnabled(true) end,16,-20,0,0.5)
     button(prop,"Disable",300,function() setEnabled(false) end,4,-20,0.5,0.5)
     label(prop,"Timing applies to selection + descendants.",341,muted)
-    local emit=create("Emit","Emit",235,126)
     local generation=0
     local function discard(o)
         if activeCopies[o] then activeCopies[o]=nil o:Destroy() end
@@ -2310,10 +2386,7 @@ do
         end
     end
     emitPreview=preview
-    button(emit,"Emit",10,preview,16,-20,0,0.5,mint,bg)
-    button(emit,"Stop",10,function() stopPreview() report("Preview stopped.") end,4,-20,0.5,0.5)
-    button(emit,"Timing and Enabled",51,function() open("Properties") end)
-    windows.Emit:GetPropertyChangedSignal("Enabled"):Connect(function() if not visible("Emit") then stopPreview() end end)
+    windows.Windows:GetPropertyChangedSignal("Enabled"):Connect(function() if not visible("Windows") then stopPreview() end end)
     local code=create("Emit Code","Emit Code",440,218)
     label(code,"LocalScript   /   VFXRuntime "..versions.VFXRuntime,9,ink,true,16)
     local snippet=field(code,"Select one Workspace effect or group",38)
@@ -2378,7 +2451,7 @@ do
         slider.MouseMoved:Connect(function(x) if dragging then drag(x) end end)
         slider.MouseButton1Up:Connect(function() dragging=false end)
         slider.MouseLeave:Connect(function() dragging=false end)
-        button(pane,id.." now",137,function()
+        local function scaleNow()
             local f=tonumber(factor.Text)
             if not finite(f) or f<0.01 or f>10 then return report("Factor must be 0.01–10.",true) end
             local list=selected()
@@ -2407,7 +2480,9 @@ do
             end)
             if not ok then return report("Check lifetime or timing limits.",true) end
             write(edits,id.." effects")
-        end,16,-104,0,1,mint,bg)
+        end
+        button(pane,id.." now",137,scaleNow,16,-104,0,1,mint,bg)
+        enterApplies(factor,scaleNow)
         button(pane,"Reset",137,function() factor.Text="1" end,-80,64,1,0)
     end
     local color=create("Color","Color",250,282)
@@ -2450,15 +2525,19 @@ do
         local c=parseValue("Color3",hex.Text)
         if c then recolor(c) end
     end)
-    button(color,"Apply color",207,function()
-        local c=parseValue("Color3",hex.Text)
-        if not c then return report("Enter a color such as #FF9763.",true) end
-        local list=selected()
-        if not list then return end
-        local edits={}
-        for _,o in ipairs(list) do table.insert(edits,{o,"Color",o:IsA("Light") and c or ColorSequence.new(c)}) end
-        write(edits,"Color effects")
-    end,16,-32,0,1,mint,bg)
+    do
+        local function applyColor()
+            local c=parseValue("Color3",hex.Text)
+            if not c then return report("Enter a color such as #FF9763.",true) end
+            local list=selected()
+            if not list then return end
+            local edits={}
+            for _,o in ipairs(list) do table.insert(edits,{o,"Color",o:IsA("Light") and c or ColorSequence.new(c)}) end
+            write(edits,"Color effects")
+        end
+        button(color,"Apply color",207,applyColor,16,-32,0,1,mint,bg)
+        enterApplies(hex,applyColor)
+    end
     anyWindow=function()
         for id in pairs(readers) do if visible(id) then return true end end
         return false

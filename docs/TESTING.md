@@ -11,3 +11,14 @@ Local smoke checks exercise the UI callbacks, parsers, a mixed selection, blocke
 - [ ] Select emitters and use Particle Burst. Verify Rate is zero, then preview. Undo and check that Rate returns to 36. Confirm textures and colors survived.
 - [ ] Save a preset, restart Studio, load it without applying and delete it. Check the Output window for errors.
 - [ ] Replace the rendered preview in the README only after obtaining genuine screenshots. Crop account details out of the frame.
+- [ ] Apply a three-color gradient and a pulse curve. Confirm review alone does not edit the emitter, then inspect key times and Undo.
+- [ ] Test Paste look and Paste motion independently across two emitters with different textures, rates and enabled states.
+- [ ] Check burst limits, custom scale and switching accents. Reopen Studio to verify the last accent and saved presets.
+
+## 0.4 native checks pending
+
+- Test widths of 320 and 390 px. Scroll to all Lab controls. Enter six lines, save a slot, reopen Studio and reload it. Check older Presets too.
+- Select a model and one of its emitters. Include descendants in Lab and review Sparks. Check every target appears once per changed field. Edit Rate in Properties before Apply and verify the stale review is rejected.
+- Apply a fresh review. Undo and redo once. Repeat with Beam, Trail and PointLight. Verify textures and attachment references stay intact.
+- Try Flicker and Reverse. Check key times and envelopes in Studio. Confirm a transparency band outside 0–1 is refused.
+- With enabled rates 60 and 30, a disabled rate 60 and a budget of 45, expect 30, 15 and 60. Undo once. Inspect Output for errors.

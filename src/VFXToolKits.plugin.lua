@@ -602,7 +602,7 @@ do
     overlay.viewport=viewport
     local spots={
         Main=function(vp,w) return vp.X-w-12,12 end,
-        Windows=function(vp,w,h) return vp.X-w-12,vp.Y-h-12 end,
+        Windows=function(vp,w,h) return math.floor((vp.X-w)/2),vp.Y-h-12 end,
         Properties=function() return 12,12 end,
         Resize=function() return 344,12 end,
         Retime=function() return 604,12 end,
@@ -703,7 +703,8 @@ end
 local root
 if overlay.core then
     local h=math.max(380,math.min(680,overlay.viewport().Y-134))
-    root=node(overlay.window(widget,"Main","VFXToolKits",372,h),"Frame",0,0,0,0,bg,0,1)
+    -- The panel header already shows the name, so its title bar is a plain drag strip.
+    root=node(overlay.window(widget,"Main","",372,h),"Frame",0,0,0,0,bg,0,1)
 else
     root=node(widget,"Frame",0,0,0,0,bg,0,1)
 end
@@ -2338,7 +2339,8 @@ do
     notifyWindows=function(msg,warning)
         for id,n in pairs(notes) do
             if visible(id) then
-                n.Text=msg
+                -- "Ready" is shown once, in the panel; tool windows only show results and warnings.
+                n.Text=msg=="Ready" and "" or msg
                 n.TextColor3=warning and amber or muted
             end
         end
@@ -2438,7 +2440,7 @@ do
             local v=list[1] and read(list[1],i)
             for _,o in ipairs(list) do if v~=read(o,i) then v=nil break end end
             b.Text=v and tostring(v) or ""
-            b.PlaceholderText=#list>0 and "Mixed" or attrs[i]
+            b.PlaceholderText=#list>0 and "Mixed" or "–"
         end
     end
     local function enterApplies(box,fn)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 — Rock effects
+
+- Added Playback → Rocks with a one-click module installer and 17 preset snippets.
+- Included the Rock runtime, Replicate event, 14 procedural shapes, optional FBX and separate showroom source.
+- Added Rock.AtPlayer for LocalScripts and an optional importer for validated fragment models.
+
 ## 0.5.0 — Quality of Life
 
 - Grouped navigation with per-tool help in English and Portuguese.

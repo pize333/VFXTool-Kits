@@ -2240,7 +2240,7 @@ do
         end},
     }) do
         if item then
-            local w=14+7*#item[1]
+            local w=math.floor(12+6.5*#item[1])
             local b=button(launch,item[1],8,item[2],x,w,0,0,item[3] and mint or nil,item[3] and bg or nil)
             b.Size=UDim2.fromOffset(w,30)
             b.TextSize=13
@@ -2277,7 +2277,7 @@ do
         local on=0
         for _,o in ipairs(list) do if o.Enabled then on=on+1 end end
         amountLabel.Text=#list==0 and "Select an effect or a model with effects"
-            or ("%d effects   ·   %d enabled"):format(#list,on)
+            or ("%d %s   ·   %d enabled"):format(#list,#list==1 and "effect" or "effects",on)
         for i,b in ipairs(input) do
             local v=list[1] and read(list[1],i)
             for _,o in ipairs(list) do if v~=read(o,i) then v=nil break end end

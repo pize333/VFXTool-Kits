@@ -14,7 +14,15 @@ Native, in Studio (Place7, unpublished, temporary instances removed afterwards, 
 
 Simulated (Lua 5.4, `tests/smoke.lua`): value round trips, current/mixed value hint, Use current, Enter to apply, gradient and curve loading, VFXRuntime upgrade with backup rename in one recording, repeated install, toolbar Emit FX with no selection, plugin action toggle, last-tab persistence, runtime string paths, stop and spawn cleanup.
 
-Not verified natively: the plugin dock itself. Plugin APIs are unavailable to the Studio MCP on an unpublished place, so the new buttons, plugin actions, shortcut binding, upgrade flow, Undo and text fit at 320 px were not exercised in the real widget.
+Native, installed plugin (published test place, temporary Part removed afterwards, place not saved or published). Real mouse clicks and the real Enter key were sent to the widgets:
+
+- The plugin loaded with no VFXToolKits errors in Output. The dock showed the segmented Create / Playback / Tools track, the accent underline on the active tab, Builder Sans text and the current-value line in Edit.
+- VFX bar: **Emit** created one preview copy beside the selected emitter, and **Stop** removed it. The separate Emit window no longer exists.
+- **From selection** with only the Part selected loaded the emitter inside it: #FF0000, #800080, #0000FF.
+- Resize: with the factor 2 in the field, the real Enter key applied it (Size 0.5, 2, 0 became 1, 4, 0) and one Undo restored it. An empty field with Enter showed the range warning and changed nothing.
+- Found and fixed afterwards: the bar's Close button was clipped at 500 px, and Properties said "1 effects". The narrower buttons and the singular label are covered by the smoke test, not yet seen in Studio.
+
+Not verified natively: plugin actions and shortcut binding, the Install/Upgrade module flow, and text fit at 320 and 530 px. The Studio MCP key tool does not type characters into plugin TextBoxes, so the factor was set by script before the real Enter key.
 
 ## 0.7 verification
 

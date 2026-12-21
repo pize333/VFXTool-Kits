@@ -28,7 +28,9 @@ After a Studio restart the overlay build loaded with no VFXToolKits errors. Nati
 
 Checked by the user in Studio, with real mouse input, on the build after those fixes (screenshots in the PR conversation): the panel, quick bar and Emit · timing window draw over the 3D scene with no clipped text; the Emit window was dragged by its title bar (12,12 → 27,13, read back by script); with a Part selected, **Emit** on the quick bar scheduled the preview, the particles appeared under the Part and the Part stayed selected; Apply timing with Duration 1 wrote `EmitDuration = 1`. The same build showed the main panel only 408 px tall (height fixed at load), fixed afterwards and smoke-tested only.
 
-Not verified natively: the How it works card, plugin actions and shortcut binding, the Install/Upgrade module flow, and text fit at 320 and 530 px. The Studio MCP key tool does not type characters into plugin TextBoxes, so the factor was set by script before the real Enter key.
+Then, at the user's request, the tool windows were stripped of explanatory text (How it works card and Enable/Disable removed, Timing 250×156, Resize/Retime 248×148, Color 250×214, Code 400×150, bar one row 46 px, warnings as a pill above the window, 17 hint lines removed from the panel). Smoke-tested, including a check that no tool window holds a label longer than 12 characters; not yet seen in Studio.
+
+Not verified natively: the bare windows above, plugin actions and shortcut binding, the Install/Upgrade module flow, and text fit at 320 and 530 px. The Studio MCP key tool does not type characters into plugin TextBoxes, so the factor was set by script before the real Enter key.
 
 ## 0.7 verification
 

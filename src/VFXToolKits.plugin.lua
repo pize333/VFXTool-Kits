@@ -691,7 +691,23 @@ do
         local body=node(frame,"Frame",0,top,0,0,nil,0,1)
         body.Size=UDim2.new(1,0,1,-top)
         body.ClipsDescendants=true
-        return body
+        -- Problems show as a short red pill just above the window for a few seconds.
+        local pill=node(gui,"TextLabel",0,0,width,24,rgb(123,42,49))
+        round(pill,8)
+        text(pill,"",13,ink,true,Enum.TextXAlignment.Center)
+        pill.TextColor3=white
+        pill.Visible=false
+        local serial=0
+        local function hint(msg)
+            serial=serial+1
+            local id=serial
+            pill.Visible=msg~=""
+            if msg=="" then return end
+            pill.Text=msg
+            pill.Position=UDim2.fromOffset(px,py>=30 and py-28 or py+height+top+4)
+            task.delay(4,function() if serial==id then pill.Visible=false end end)
+        end
+        return body,hint
     end
     -- Keep every window on screen when the viewport is resized.
     pcall(function()
@@ -923,7 +939,6 @@ property:GetPropertyChangedSignal("Text"):Connect(refresh)
 value:GetPropertyChangedSignal("Text"):Connect(refresh)
 
 label(vfx,"Quick setup",13,ink,true,18)
-label(vfx,"Applies immediately. Keeps textures and colors.",37,muted)
 local notes = {
     "Rate 0   /   Speed 10–18   /   Lifetime 0.35–0.7 s",
     "Rate 18   /   Speed 0.2–1.2   /   Locked to part",
@@ -1072,7 +1087,6 @@ for i, key in ipairs({"Size","Speed","Lifetime"}) do
     button(tune,"× 0.8",y,function() scale(key,0.8) end,-164,70,1,0)
     button(tune,"× 1.25",y,function() scale(key,1.25) end,-86,70,1,0)
 end
-label(tune,"Keeps size curves and range variation.",260,muted)
 
 label(tune,"Burst preview",312,ink,true,18)
 local amount = field(tune,"Burst count",339)
@@ -1091,7 +1105,6 @@ for i,key in ipairs({"Size","Speed","Lifetime"}) do
 end
 
 label(tune,"Particle budget",575,ink,true,18)
-label(tune,"Enabled emitters only · excludes bursts",600,muted)
 local budget=field(tune,"Total particles per second",630)
 budget.Text="120"
 local flow=label(tune,"Scan to estimate steady emission.",714,mint,true)
@@ -1340,9 +1353,7 @@ columns(style,{{"Size"},{"Transparency"},{"WidthScale"}},460,3,function(item)
     end
     review(item[1],curve.Text)
 end)
-label(style,"Choose a property to review the curve in Edit.",498,muted)
 label(style,"Variation   ·   time:value~spread",530,ink,true,16)
-label(style,"Gray band shows the range around each value.",554,muted)
 columns(style,{{"Flicker","0:0 0.2:2~0.8 0.7:1~0.6 1:0"},
     {"Mist","0:0.2 0.6:2~0.6 1:4~1"},{"Reverse"}},584,3,function(item)
     if item[2] then curve.Text=item[2] return end
@@ -1398,7 +1409,6 @@ end,16,-20,0,0.5)
 button(vfx,"Paste motion",486,function()
     paste({"Speed","Lifetime","Drag","Acceleration","SpreadAngle","Rotation","RotSpeed"})
 end,4,-20,0.5,0.5)
-label(vfx,"Keeps textures, rate and enabled state.",524,muted)
 vfx.CanvasSize = UDim2.fromOffset(0,560)
 
 -- Lab only accepts typed effect properties. Never evaluate draft text as code.
@@ -1434,7 +1444,6 @@ do
         {"Ice","Light","Brightness=3\nRange=10\nColor=#88DCFF\nShadows=false"},
     }
     label(page,"Effect recipes",10,ink,true,18)
-    label(page,"Choose a starting point or load a local slot.",34,muted)
     local target=label(page,"",141,mint,true,16)
     local draft=field(page,"Property=value per line",170)
     draft.UIPadding.PaddingTop=UDim.new(0,5)
@@ -1574,7 +1583,6 @@ do
     button(page,"Next change",493,function() display(1) end,4,-20,0.5,0.5)
 
     label(page,"Local recipes",558,ink,true,17)
-    label(page,"Save replaces the chosen slot.",583,muted)
     local slot=1
     local function slotKey() return "VFXToolKits.Recipe"..slot end
     local slotButton
@@ -1644,7 +1652,6 @@ do
         report(ok and "Appearance saved on this device." or "Theme applied for this session only.",not ok)
     end
     label(page,"Workspace themes",13,ink,true,19)
-    label(page,"Choose a palette to apply it immediately.",38,muted)
     columns(page,skins,67,3,function(skin)
         for i,v in ipairs(skins) do
             if v==skin then
@@ -1785,7 +1792,6 @@ local invalidateCode,updateModuleStatus
 do
     local page=pages[7]
     label(page,"Emit Code",13,ink,true,19)
-    label(page,"Select one Workspace effect or group.",39,muted)
     local inputs={}
     for i,pair in ipairs({{"Burst","12"},{"Delay (s)","0"},{"Flash (s)","0.25"}}) do
         local col=i-1
@@ -1945,8 +1951,6 @@ play(root)]=]):format(n,d,t))
         output.SelectionStart=1
         report("Press Ctrl+C or Cmd+C to copy all lines.")
     end)
-    label(page,"Module: install once in ReplicatedStorage.",542,muted)
-    label(page,"Standalone: paste without a module.",567,muted)
     page.CanvasSize=UDim2.fromOffset(0,618)
 end
 
@@ -2041,7 +2045,6 @@ do
     local page=pages[8]
     local mute,reviewed,idx=false,nil,1
     label(page,"VFX optimizer",13,ink,true,19)
-    label(page,"Selection + descendants   /   total particles per s",39,muted)
     local limit=field(page,"Rate budget",68)
     limit.Text="120"
     columns(page,{{"Mobile",60},{"Balanced",120},{"High",240}},110,3,function(p) limit.Text=tostring(p[2]) end)
@@ -2118,8 +2121,6 @@ do
     end,4,-20,0.5,0.5,mint,bg)
     button(page,"Previous",444,function() display(-1) end,16,-20,0,0.5)
     button(page,"Next",444,function() display(1) end,4,-20,0.5,0.5)
-    label(page,"Rate estimate only. Use Undo to restore.",489,muted)
-    label(page,"Disabled effects and bursts are excluded.",512,muted)
     page.CanvasSize=UDim2.fromOffset(0,558)
 end
 
@@ -2186,7 +2187,6 @@ do
         report("Copy with Ctrl+C or Cmd+C. Paste in a LocalScript.")
     end)
     label(page,"Optional   /   custom meshes",675,ink,true,17)
-    label(page,"Select the imported RockFragments model.",700,muted)
     button(page,"Use imported stones",733,function()
         local rock,err=current()
         if not rock then return report(err or "Install Rock first.",true) end
@@ -2227,7 +2227,6 @@ do
         if not folder.Parent then folder:Destroy() end
         report(warning and msg or "26 mesh parts added. Original model kept.",warning)
     end)
-    label(page,"Built-in shapes work without the FBX.",775,muted)
     page.CanvasSize=UDim2.fromOffset(0,820)
     updateRockColors=function() pick(selected) end
 end
@@ -2314,7 +2313,7 @@ do
         local w,host
         if overlay.core then
             w=overlay.gui("Panel."..id)
-            host=overlay.window(w,id,title,width,height,id=="Windows")
+            host,notes[id]=overlay.window(w,id,title,width,height,id=="Windows")
         else
             local info=DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float,false,false,width,height,math.min(width,210),math.min(height,110))
             w=plugin:CreateDockWidgetPluginGuiAsync("VFXToolKits.Panel."..id,info)
@@ -2330,11 +2329,11 @@ do
         pane.Size=UDim2.fromScale(1,1)
         pane.CanvasSize=UDim2.fromOffset(0,height)
         pane.ScrollBarThickness=4
-        local note=label(pane,"",height-32,muted,false,13)
-        note.TextWrapped=true
-        note.Size=UDim2.new(1,-32,0,32)
-        note.TextTruncate=Enum.TextTruncate.None
-        notes[id]=note
+        if not notes[id] then
+            -- Dock fallback: one line at the bottom, warnings only.
+            local note=label(pane,"",height-24,amber,false,13)
+            notes[id]=function(msg) note.Text=msg end
+        end
         return pane
     end
     local function open(id)
@@ -2345,18 +2344,15 @@ do
         return windows[id] and windows[id].Enabled
     end
     notifyWindows=function(msg,warning)
-        for id,n in pairs(notes) do
-            if visible(id) then
-                -- "Ready" is shown once, in the panel; tool windows only show results and warnings.
-                n.Text=msg=="Ready" and "" or msg
-                n.TextColor3=warning and amber or muted
-            end
+        -- Tool windows stay silent unless something went wrong.
+        for id,set in pairs(notes) do
+            if visible(id) then set(warning and msg or "") end
         end
     end
     local function selected()
         local objects=targets()
         if #objects<1 or #objects>200 then
-            report(#objects<1 and "Select an effect, or the part or model that holds it." or "Select at most 200 effects.",true)
+            report(#objects<1 and "Select an effect first" or "Max 200 effects",true)
             return
         end
         return objects
@@ -2368,20 +2364,11 @@ do
         syncWindows()
         report(msg,warning)
     end
-    local function setEnabled(enabled)
-        local list=selected()
-        if not list then return end
-        local edits={}
-        for _,o in ipairs(list) do
-            if o.Enabled~=enabled then table.insert(edits,{o,"Enabled",enabled}) end
-        end
-        write(edits,enabled and "Enable effects" or "Disable effects")
-    end
-    -- One compact bar: play controls, then the floating tools, then code and the main panel.
-    local names={"Properties","Emit Code","Resize","Retime","Color","Guide"}
+    -- One row of buttons. No text: problems show as a short pill above the window.
+    local names={"Properties","Emit Code","Resize","Retime","Color"}
     local items={
         {"Emit",function() emitPreview() end,true},
-        {"Stop",function() stopPreview() report("Preview stopped.") end},
+        {"Stop",function() stopPreview() end},
         false,
         {"Timing",function() open("Properties") end},
         {"Resize",function() open("Resize") end},
@@ -2390,17 +2377,16 @@ do
         false,
         {"Code",function() open("Emit Code") end},
         {"Panel",function() widget.Enabled=not widget.Enabled end},
-        {"?",function() windows.Guide.Enabled=not windows.Guide.Enabled end},
         {"Close",function()
             stopPreview()
             for _,name in ipairs(names) do windows[name].Enabled=false end
         end},
     }
-    local x=12
+    local x=8
     for _,item in ipairs(items) do x=x+(item and math.max(28,math.floor(12+6.5*#item[1]))+4 or 11) end
-    local launch=create("Windows","VFX bar",x+8,70)
+    local launch=create("Windows","VFX bar",x+4,46)
     launch.ScrollBarThickness=0
-    x=12
+    x=8
     for _,item in ipairs(items) do
         if item then
             local w=math.max(28,math.floor(12+6.5*#item[1]))
@@ -2414,12 +2400,8 @@ do
             x=x+11
         end
     end
-    launch.CanvasSize=UDim2.fromOffset(x+8,76)
-    -- "Emit" window: play and stop on top, then the timing it plays with.
-    local prop=create("Properties","Emit  ·  timing",320,446)
-    local amountLabel=label(prop,"Select effects",10,mint,true,16)
-    button(prop,"Emit selection",40,function() emitPreview() end,16,-20,0,0.5,mint,bg)
-    button(prop,"Stop",40,function() stopPreview() report("Preview stopped.") end,4,-20,0.5,0.5)
+    launch.CanvasSize=UDim2.fromOffset(x+4,46)
+    local prop=create("Properties","Timing",250,156)
     local input={}
     local attrs={"EmitCount","EmitDelay","EmitDuration"}
     local defaults={12,0,0}
@@ -2428,22 +2410,16 @@ do
         if not finite(tonumber(val)) then return i==3 and not o:IsA("ParticleEmitter") and 0.25 or defaults[i] end
         return tonumber(val)
     end
-    for i,name in ipairs({"Burst count","Delay (s)","Duration (s)"}) do
-        local y=88+(i-1)*42
-        text(node(prop,"TextLabel",16,y,102,32),name,15,ink,true)
+    for i,name in ipairs({"Count","Delay","Duration"}) do
+        local y=10+(i-1)*36
+        text(node(prop,"TextLabel",14,y,70,30),name,14,muted,true)
         local box=field(prop,attrs[i],y)
-        box.Position=UDim2.fromOffset(122,y)
-        box.Size=UDim2.new(1,-138,0,32)
+        box.Position=UDim2.fromOffset(86,y)
+        box.Size=UDim2.new(1,-100,0,30)
         box.Name=attrs[i] input[i]=box
     end
-    label(prop,"Duration 0 = one burst of Burst count.",215,muted)
-    label(prop,"Above 0 = emits at Rate for that long.",237,muted)
     readers.Properties=function()
         local list=targets()
-        local on=0
-        for _,o in ipairs(list) do if o.Enabled then on=on+1 end end
-        amountLabel.Text=#list==0 and "Select a part or effect to emit"
-            or ("%d %s   ·   %d enabled"):format(#list,#list==1 and "effect" or "effects",on)
         for i,b in ipairs(input) do
             local v=list[1] and read(list[1],i)
             for _,o in ipairs(list) do if v~=read(o,i) then v=nil break end end
@@ -2477,9 +2453,9 @@ do
         end
         write(edits,"Set effect timing")
     end
-    button(prop,"Apply timing",270,applyTiming,16,-20,0,0.5)
+    button(prop,"Apply",116,applyTiming,14,-18,0,0.5,mint,bg).Size=UDim2.new(0.5,-18,0,30)
     for _,b in ipairs(input) do enterApplies(b,applyTiming) end
-    button(prop,"Clear timing",270,function()
+    button(prop,"Clear",116,function()
         local list=selected()
         if not list then return end
         local edits={}
@@ -2489,11 +2465,7 @@ do
             end
         end
         write(edits,"Clear effect timing")
-    end,4,-20,0.5,0.5)
-    label(prop,"Constant emission   /   changes the scene now",316,ink,true)
-    button(prop,"Enable",344,function() setEnabled(true) end,16,-20,0,0.5)
-    button(prop,"Disable",344,function() setEnabled(false) end,4,-20,0.5,0.5)
-    label(prop,"Applies to the selection and everything inside it.",385,muted)
+    end,4,-18,0.5,0.5).Size=UDim2.new(0.5,-18,0,30)
     local generation=0
     local function discard(o)
         if activeCopies[o] then activeCopies[o]=nil o:Destroy() end
@@ -2553,15 +2525,14 @@ do
     end
     emitPreview=preview
     windows.Windows:GetPropertyChangedSignal("Enabled"):Connect(function() if not visible("Windows") then stopPreview() end end)
-    local code=create("Emit Code","Emit Code",440,218)
-    label(code,"LocalScript   /   VFXRuntime "..versions.VFXRuntime,9,ink,true,16)
-    local snippet=field(code,"Select one Workspace effect or group",38)
-    snippet.Size=UDim2.new(1,-32,0,93)
+    local code=create("Emit Code","Code",400,150)
+    local snippet=field(code,"Select an effect",10)
+    snippet.Size=UDim2.new(1,-32,0,90)
     snippet.TextSize=13
     snippet.Font=Enum.Font.Code
     snippet.TextWrapped=true
     snippet.MultiLine=true
-    local generated=""
+    local generated,setupButton=""
     readers["Emit Code"]=function()
         local roots=Selection:Get()
         local path=#roots==1 and pathTo(roots[1])
@@ -2570,29 +2541,27 @@ do
             generated='local VFX = require(game.ReplicatedStorage:WaitForChild("VFXRuntime"))\nVFX.emit({'..table.concat(path,", ")..'})'
         end
         snippet.Text=generated
+        -- The second button names what the module needs: Install, Update or nothing.
         local state=moduleState("VFXRuntime")
-        notes["Emit Code"].Text=state=="outdated" and "Upgrade VFXRuntime via Module setup."
-            or (state~="ready" and "Install VFXRuntime via Module setup.")
-            or (generated~="" and "Uses timing from Properties." or "Select one unique Workspace path.")
+        setupButton.Text=state=="outdated" and "Update module" or (state~="ready" and "Install module" or "Module")
     end
-    button(code,"Select all",143,function()
+    button(code,"Copy",110,function()
         readers["Emit Code"]()
-        if generated=="" then return report("Select one effect or model in Workspace.",true) end
+        if generated=="" then return report("Select one effect in Workspace.",true) end
         snippet:CaptureFocus()
         snippet.CursorPosition=#generated+1
         snippet.SelectionStart=1
-        report("Copy with Ctrl+C or Cmd+C.")
+        report("Ctrl+C to copy.")
     end,16,-20,0,0.5,mint,bg)
-    button(code,"Module setup",143,function() widget.Enabled=true show(7) end,4,-20,0.5,0.5)
+    setupButton=button(code,"Module",110,function() widget.Enabled=true show(7) end,4,-20,0.5,0.5)
     for _,id in ipairs({"Resize","Retime"}) do
         local size=id=="Resize"
-        local pane=create(id,id,248,213)
-        label(pane,size and "Size and widths" or "Lifetime, delay and duration",8,ink,true,15)
-        local factor=field(pane,"Factor",82)
+        local pane=create(id,id,248,148)
+        local factor=field(pane,"Factor",52)
         factor.Text="1"
-        columns(pane,{{"0.5"},{"1"},{"2"}},40,3,function(item) factor.Text=item[1] end)
+        columns(pane,{{"0.5"},{"1"},{"2"}},10,3,function(item) factor.Text=item[1] end)
 
-        local slider=node(pane,"TextButton",16,111,-32,20,nil,0,1)
+        local slider=node(pane,"TextButton",16,86,-32,20,nil,0,1)
         slider.Text=""
         local track=node(slider,"Frame",0,8,0,4,surface,0,1)
         bind(track,"BackgroundColor3",function() return line end)
@@ -2647,15 +2616,14 @@ do
             if not ok then return report("Check lifetime or timing limits.",true) end
             write(edits,id.." effects")
         end
-        button(pane,id.." now",137,scaleNow,16,-104,0,1,mint,bg)
+        button(pane,"Apply",110,scaleNow,16,-104,0,1,mint,bg)
         enterApplies(factor,scaleNow)
-        button(pane,"Reset",137,function() factor.Text="1" end,-80,64,1,0)
+        button(pane,"Reset",110,function() factor.Text="1" end,-80,64,1,0)
     end
-    local color=create("Color","Color",250,282)
-    label(color,"Flat color   /   replaces gradients",8,ink,true)
-    local hex=field(color,"#RRGGBB",41)
+    local color=create("Color","Color",250,214)
+    local hex=field(color,"#RRGGBB",10)
     hex.Text="#FF9763"
-    local chip=node(color,"Frame",16,82,-32,25,rgb(255,151,99),0,1)
+    local chip=node(color,"Frame",16,50,-32,22,rgb(255,151,99),0,1)
     round(chip,7)
     local channels={255,151,99}
     local handles={}
@@ -2667,7 +2635,7 @@ do
         end
     end
     for index,component in ipairs({"R","G","B"}) do
-        local y=115+(index-1)*29
+        local y=80+(index-1)*28
         text(node(color,"TextLabel",16,y,20,22),component,14,muted,true)
         local pad=node(color,"TextButton",42,y,-64,22,nil,0,1)
         pad.Text=""
@@ -2701,35 +2669,12 @@ do
             for _,o in ipairs(list) do table.insert(edits,{o,"Color",o:IsA("Light") and c or ColorSequence.new(c)}) end
             write(edits,"Color effects")
         end
-        button(color,"Apply color",207,applyColor,16,-32,0,1,mint,bg)
+        button(color,"Apply",170,applyColor,16,-32,0,1,mint,bg)
         enterApplies(hex,applyColor)
-    end
-    -- "How it works" card: the whole workflow in four lines, shown once on first open.
-    local guide=create("Guide","How it works",330,206)
-    for i,line in ipairs({
-        {"1   Select","an effect, or the part or model that holds it."},
-        {"2   Emit","plays a preview copy here.  Stop clears it."},
-        {"3   Tune","with Timing, Resize, Retime and Color. Enter applies, Ctrl+Z undoes."},
-        {"4   Code","gives the line that plays it in your game."},
-    }) do
-        local y=10+(i-1)*42
-        text(node(guide,"TextLabel",16,y,74,20),line[1],15,mint,true)
-        local body=label(guide,line[2],y,ink,false,14)
-        body.Position=UDim2.fromOffset(92,y)
-        body.Size=UDim2.new(1,-104,0,38)
-        body.TextWrapped=true
-        body.TextTruncate=Enum.TextTruncate.None
-        body.TextYAlignment=Enum.TextYAlignment.Top
     end
     overlay.bar=function(on)
         windows.Windows.Enabled=on
         if not on then for _,name in ipairs(names) do windows[name].Enabled=false end end
-        local seen
-        pcall(function() seen=plugin:GetSetting("VFXToolKits.SeenGuide") end)
-        if on and not seen then
-            windows.Guide.Enabled=true
-            pcall(function() plugin:SetSetting("VFXToolKits.SeenGuide",true) end)
-        end
     end
     anyWindow=function()
         for id in pairs(readers) do if visible(id) then return true end end

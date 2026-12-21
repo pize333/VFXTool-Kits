@@ -29,23 +29,20 @@ If building from source, use [the plugin Script](src/VFXToolKits.plugin.lua) and
 
 ## Tools inside the viewport
 
-Everything opens **over the 3D viewport**, like a HUD, not as separate Studio windows. The **VFXToolKits** toolbar button shows or hides the main panel (right side) and the **quick bar** (bottom right). The first time, a **How it works** card explains the four steps:
+Everything opens **over the 3D viewport**, like a HUD. The **VFXToolKits** toolbar button shows or hides the main panel (right) and the **quick bar** (bottom center). The tool windows are bare: fields and buttons, no explanatory text. Problems show as a short red pill above the window.
 
-1. **Select** an effect, or the part or model that holds it.
-2. **Emit** plays a preview copy in place. **Stop** clears it.
-3. **Tune** with **Timing**, **Resize**, **Retime** and **Color**. Enter applies, Ctrl+Z undoes.
-4. **Code** gives the line that plays the effect in your game.
+Select an effect (or the part or model that holds it), press **Emit** to preview, tune it, then **Code** for the game line. Drag a window by its title bar; positions are remembered and kept on screen. **×** hides one window, **Close** hides all tool windows, **Panel** toggles the main panel. In a running playtest the windows fall back to Studio dock widgets.
 
-Drag a window by its title bar. Positions are remembered and kept on screen when the viewport changes size. **×** hides one window, **Close** on the bar hides all tool windows, **Panel** toggles the main panel and **?** reopens the card. In a running playtest the windows fall back to Studio dock widgets.
-
-| Window | What it does |
+| Bar button | What it does |
 | --- | --- |
-| Emit · timing (bar: **Timing**) | **Emit selection** and **Stop** at the top. Below: Burst count, Delay and Duration of the selection and everything inside it. Mixed or blank fields are preserved. Apply timing writes numeric attributes, Clear timing removes them. Enable and Disable change constant emission immediately. |
-| Quick bar **Emit** / **Stop** | Plays temporary copies using the saved timing, and removes them. Selection changes, hiding the bar and unloading the plugin also clean up previews. |
-| Emit Code | Select one uniquely named Workspace object. Select all, copy and paste into a LocalScript. Module setup opens the installer. |
-| Resize | Scales particle size curves, beam widths, trail width curves and light range. |
-| Retime | Scales particle and trail lifetime, delay and duration. The last two are stored as attributes. Does not change animation speed or particle velocity. |
-| Color | Pick RGB values or type a hex code. Apply color replaces gradients with a single color. |
+| **Emit** / **Stop** | Plays temporary copies of the selection using its timing, and removes them. Selection changes, hiding the bar and unloading the plugin also clean up previews. |
+| **Timing** | Count, Delay and Duration for the selection and everything inside it. Blank or mixed fields are kept. Apply writes the attributes, Clear removes them. |
+| **Resize** | Scales particle size curves, beam widths, trail width curves and light range. |
+| **Retime** | Scales particle and trail lifetime, delay and duration. |
+| **Color** | Hex or RGB. Apply replaces gradients with a single color. |
+| **Code** | The `VFX.emit` line for the selected Workspace object. Copy selects it; the second button installs or updates VFXRuntime. |
+
+Enter applies any field; Ctrl+Z undoes.
 
 **Try a timed effect.** Select a disabled ParticleEmitter with Rate 30. Set Delay to 0.2 and Duration to 0.5, click Apply timing, then Emit. The emitter waits 0.2 seconds and runs for half a second. Existing particles can remain visible for their lifetime. Set Duration to 0 and Burst count to 12 for a single burst. Keep the source disabled when you only want the timed effect. Already enabled effects continue playing.
 

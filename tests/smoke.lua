@@ -125,7 +125,7 @@ for _,gui in ipairs(coreGui.children) do
     if gui.Name=="VFXToolKits.Main" then dock=gui
     else panels[assert(gui.Name:match("^VFXToolKits%.Panel%.(.+)$"))]=gui end
 end
-assert(dock.kind=="ScreenGui" and panels.Windows and panels.Guide and panels.Emit==nil)
+assert(dock.kind=="ScreenGui" and panels.Windows and panels.Guide==nil and panels.Emit==nil)
 local parse = api[1]
 local function find(parent,key,kind)
     if kind=="TextButton" and parent.Visible==false then return nil end
@@ -169,13 +169,12 @@ for _,width in ipairs({320,520,700,390}) do
     assert(tab.Size[2]==(width>=520 and 92 or -12))
 end
 button.Click:fire()
--- Opening shows the panel, the quick bar and, the first time only, the How it works card.
-assert(dock.Enabled and panels.Windows.Enabled and panels.Guide.Enabled)
-panels.Guide.Enabled=false
+-- The toolbar button shows or hides the panel and the quick bar together.
+assert(dock.Enabled and panels.Windows.Enabled)
 button.Click:fire()
 assert(not dock.Enabled and not panels.Windows.Enabled)
 button.Click:fire()
-assert(dock.Enabled and panels.Windows.Enabled and not panels.Guide.Enabled)
+assert(dock.Enabled and panels.Windows.Enabled)
 click("Apply changes")
 assert(history.starts==0)
 assert(parse("boolean","false")==false and parse("boolean","yes")==nil)
@@ -635,7 +634,7 @@ do
     panels.Windows.Enabled=false
     panels.Windows.Enabled=true
     panels.Windows:GetPropertyChangedSignal("Enabled"):fire()
-    assert(bar.Position[2]<1280 and bar.Position[4]==720-70-12)
+    assert(bar.Position[2]<1280 and bar.Position[4]==720-46-12)
 end
 -- Dragging a title bar moves the window, keeps it on screen and remembers where it was left.
 do
@@ -659,32 +658,35 @@ for id,key in pairs({Properties="Timing",["Emit Code"]="Code",Resize="Resize",Re
     assert(panels[id].Enabled)
 end
 selectObjects({group})
-assert(find(panels["Emit Code"],"Select one Workspace effect or group").Text:find('VFX.emit({"Impact"})',1,true))
-assert(find(panels.Properties,"5 effects   ·   3 enabled"))
+assert(find(panels["Emit Code"],"Select an effect").Text:find('VFX.emit({"Impact"})',1,true))
+-- Tool windows carry no explanatory text: only field labels and buttons.
+for _,id in ipairs({"Properties","Resize","Retime","Color","Emit Code","Windows"}) do
+    local function words(o)
+        if o.kind=="TextLabel" and o.Text and #o.Text>12 then error(id..": "..o.Text) end
+        for _,c in ipairs(o.children) do words(c) end
+    end
+    words(panels[id].children[1])
+end
 enter("Properties","EmitCount","15")
 enter("Properties","EmitDelay","0.3")
 enter("Properties","EmitDuration","0.6")
-press("Properties","Apply timing")
+press("Properties","Apply")
 assert(one:GetAttribute("EmitCount")==15 and beam:GetAttribute("EmitDuration")==0.6)
 assert(beam:GetAttribute("EmitCount")==nil)
-press("Properties","Disable")
-assert(not one.Enabled and not beam.Enabled)
-press("Properties","Enable")
-assert(two.Enabled and flash.Enabled)
 enter("Properties","EmitDuration","31")
-press("Properties","Apply timing")
+press("Properties","Apply")
 assert(hasToast() and one:GetAttribute("EmitDuration")==0.6)
 selectObjects({one})
 one.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,2,0.5),NumberSequenceKeypoint.new(1,3,0)})
 one.Lifetime=NumberRange.new(1,2)
 press("Resize","2")
-press("Resize","Resize now")
+press("Resize","Apply")
 assert(one.Size.Keypoints[1].Value==4 and one.Size.Keypoints[1].Envelope==1)
 press("Retime","0.5")
-press("Retime","Retime now")
+press("Retime","Apply")
 assert(one.Lifetime.Max==1 and one:GetAttribute("EmitDelay")==0.15 and one:GetAttribute("EmitDuration")==0.3)
 enter("Color","#RRGGBB","#FFAA77")
-press("Color","Apply color")
+press("Color","Apply")
 assert(tostring(one.Color.Keypoints)=="#ffaa77")
 -- Enter in a floating field applies, the same as its button.
 enter("Color","#RRGGBB","#112233")
@@ -742,7 +744,7 @@ local initial=one.emitted
 VFX.emit(one)
 table.remove(pendingCalls,1)[2]()
 assert(one.emitted==initial+15)
-press("Properties","Clear timing")
+press("Properties","Clear")
 assert(one:GetAttribute("EmitCount")==nil and one:GetAttribute("EmitDelay")==nil)
 selectObjects({group})
 enter("Retime","Factor","0.5")

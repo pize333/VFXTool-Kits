@@ -32,14 +32,13 @@ VFX.spawn(game.ReplicatedStorage.Effects.Hit, game.Players.LocalPlayer.Character
 
 ## Ferramentas dentro do viewport
 
-Tudo abre **por cima da cena 3D**, como um HUD. O botão **VFXToolKits** da barra de plugins mostra o painel (à direita) e a **barra rápida** (canto inferior direito). Na primeira vez aparece o cartão **How it works** com os quatro passos: selecionar, **Emit** para ver, ajustar e **Code** para usar no jogo.
+Tudo abre **por cima da cena 3D**, como um HUD. O botão **VFXToolKits** da barra de plugins mostra o painel (à direita) e a **barra rápida** (embaixo, no centro). As janelas só têm campos e botões; um erro aparece como um aviso vermelho curto em cima da janela.
 
-Na barra rápida, **Emit** e **Stop** tocam a seleção. **Timing**, **Resize**, **Retime**, **Color** e **Code** abrem as ferramentas, **Panel** mostra ou esconde o painel e **?** reabre o cartão. Arraste cada janela pela barra de título; a posição fica salva. **×** fecha uma janela e **Close** fecha todas. Enter aplica o campo.
+Na barra, **Emit** e **Stop** tocam a seleção. **Timing**, **Resize**, **Retime**, **Color** e **Code** abrem as ferramentas e **Panel** mostra ou esconde o painel. Arraste cada janela pela barra de título; a posição fica salva. **×** fecha uma janela e **Close** fecha todas. Enter aplica o campo.
 
-1. Selecione um ParticleEmitter com Rate 30 (ou a Part que o contém). Clique em **Disable** para interromper a emissão automática. Enable e Disable alteram a cena na hora.
-2. Em **Timing** (janela "Emit · timing"), use Delay 0.2 e Duration 0.5. Clique em **Apply timing** e depois em **Emit**. A emissão espera 0,2 segundo e funciona por meio segundo. As partículas já lançadas duram até o fim de Lifetime.
-3. Para uma rajada, use Duration 0 e Burst count 12. Para encerrar a prévia, use **Stop**. Para remover os atributos EmitCount, EmitDelay e EmitDuration, use **Clear timing**. Ctrl+Z desfaz as alterações.
-4. Em Emit Code, escolha **Module setup** e instale o VFXRuntime 0.8. Se já existir uma versão anterior, use **Upgrade module**: ela é renomeada e mantida. O plugin nunca apaga um módulo existente. Use **Select all** e Ctrl+C. Cole em um LocalScript em StarterPlayerScripts.
+1. Selecione um ParticleEmitter (ou a Part que o contém).
+2. Em **Timing**, use Delay 0.2 e Duration 0.5, clique em **Apply** e depois em **Emit**. Duration 0 com Count 12 faz uma rajada. **Stop** encerra a prévia e **Clear** remove os atributos. Ctrl+Z desfaz.
+3. Em **Code**, o segundo botão instala ou atualiza o VFXRuntime 0.8 (a versão antiga é renomeada e mantida). **Copy** seleciona a linha; use Ctrl+C e cole em um LocalScript em StarterPlayerScripts.
 
 **Resize** muda tamanho, largura ou alcance. **Retime** multiplica Lifetime, Delay e Duration. **Reset** volta o multiplicador para 1. Para reverter uma alteração aplicada, use Ctrl+Z. **Color** aceita RGB ou hexadecimal e substitui gradientes por uma cor única.
 

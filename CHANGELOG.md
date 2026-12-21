@@ -11,8 +11,9 @@
 - Emit Code regenerates with the selection while its tab is open. The dock remembers the last tool.
 - Cleaner UI: the groups sit in one segmented track, the active tool shows an accent underline (a left bar in the wide side rail), buttons brighten on hover, and text uses Builder Sans with a Source Sans fallback.
 - **Tools inside the viewport.** The main panel, a quick bar and every tool window are drawn over the 3D scene (one ScreenGui each in CoreGui, Edit only), draggable by their title bars, kept on screen and remembered. A running playtest falls back to dock widgets.
-- The quick bar (Emit, Stop, Timing, Resize, Retime, Color, Code, Panel, ?, Close) replaces the Windows launcher and the separate Emit window. The Timing window became **Emit · timing**, with Emit selection and Stop on top. A **How it works** card explains the four steps on first open.
-- Enter applies in Timing, Resize, Retime and Color. Properties says what to select when nothing is selected. From selection and Load curve also read the first effect inside a selected part or model.
+- The quick bar (Emit, Stop, Timing, Resize, Retime, Color, Code, Panel, Close) is one row of buttons and replaces the Windows launcher and the separate Emit window.
+- Bare tool windows: no explanatory text, short button names (Apply, Clear, Copy), warnings as a red pill above the window for four seconds. Seventeen hint lines were removed from the main panel.
+- Enter applies in Timing, Resize, Retime and Color. From selection and Load curve also read the first effect inside a selected part or model.
 
 ## 0.7.0 — Floating windows
 

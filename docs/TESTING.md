@@ -22,7 +22,9 @@ Native, installed plugin (published test place, temporary Part removed afterward
 - Resize: with the factor 2 in the field, the real Enter key applied it (Size 0.5, 2, 0 became 1, 4, 0) and one Undo restored it. An empty field with Enter showed the range warning and changed nothing.
 - Found and fixed afterwards: the bar's Close button was clipped at 500 px, and Properties said "1 effects". The narrower buttons and the singular label are covered by the smoke test, not yet seen in Studio.
 
-Not verified natively: plugin actions and shortcut binding, the Install/Upgrade module flow, and text fit at 320 and 530 px. The Studio MCP key tool does not type characters into plugin TextBoxes, so the factor was set by script before the real Enter key.
+Viewport overlay (after the checks above): a probe ScreenGui in CoreGui was created and read back natively in Edit (CoreGui readable, `RunService:IsEdit()` true, AbsolutePosition correct). The Studio MCP capture shows only the 3D scene and its mouse tool cannot click the Edit viewport, so the overlay windows, dragging and click-through to the selection are simulated only (smoke test: one ScreenGui per window, first-run card, toggle, drag with clamping and saved position).
+
+Not verified natively: the overlay in a restarted Studio, plugin actions and shortcut binding, the Install/Upgrade module flow, and text fit at 320 and 530 px. The Studio MCP key tool does not type characters into plugin TextBoxes, so the factor was set by script before the real Enter key.
 
 ## 0.7 verification
 

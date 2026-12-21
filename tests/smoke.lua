@@ -1,3 +1,5 @@
+task={delay=function() end}
+warn=function(err) error(err) end
 -- Run from the repository root with Lua 5.3+. Small doubles, no engine required.
 math.atan2=math.atan2 or math.atan
 local function signal()
@@ -77,13 +79,23 @@ plugin = {Unloading=signal(),CreateToolbar=function() return {CreateButton=funct
 local slots={}
 local oldGet,oldSet=plugin.GetSetting,plugin.SetSetting
 function plugin:GetSetting(k)
-    if k:match("^VFXToolKits%.Recipe") then return slots[k] end
+    if k=="VFXToolKits.HelpLanguage" or k=="VFXToolKits.Appearance5" or k:match("^VFXToolKits%.Recipe") then return slots[k] end
     return oldGet(self,k)
 end
 function plugin:SetSetting(k,v)
-    if k:match("^VFXToolKits%.Recipe") then slots[k]=v return end
+    if k=="VFXToolKits.HelpLanguage" or k=="VFXToolKits.Appearance5" or k:match("^VFXToolKits%.Recipe") then slots[k]=v return end
     oldSet(self,k,v)
 end
+local modules={}
+game.ReplicatedStorage={GetChildren=function() return modules end,WaitForChild=function() return modules[1] end}
+script={FindFirstChild=function() return {IsA=function() return true end,Clone=function()
+    local m={Name="VFXRuntime",SetAttribute=function(self,k,v) self[k]=v end,
+        GetAttribute=function(self,k) return self[k] end,IsA=function(_,k) return k=="ModuleScript" end}
+    return setmetatable(m,{__newindex=function(self,k,v)
+        if k=="Parent" then table.insert(modules,self) end
+        rawset(self,k,v)
+    end})
+end} end}
 local src = io.open("src/VFXToolKits.plugin.lua"):read("*a")
 local api = assert(load(src.."\nreturn {parseValue, plan, commit, readPresets}"))()
 local parse = api[1]
@@ -96,6 +108,8 @@ local function find(parent,key,kind)
     end
 end
 local function click(key)
+    local group=({Edit="Create",Style="Create",Lab="Create",VFX="Playback",Tune="Playback",["Emit Code"]="Playback",Presets="Tools",Optimize="Tools",Theme="Tools"})[key]
+    if group and not find(dock,key,"TextButton") then click(group) end
     local b=assert(find(dock,key,"TextButton"),key)
     assert(#b.Activated==1,key)
     b.Activated:fire()
@@ -120,7 +134,7 @@ for _,width in ipairs({320,520,700,390}) do
     root.AbsoluteSize.X=width
     root:GetPropertyChangedSignal("AbsoluteSize"):fire()
     local tab=find(dock,"Lab")
-    assert(tab.Size[2]==(width>=520 and 88 or -7))
+    assert(tab.Size[2]==(width>=520 and 92 or -12))
 end
 button.Click:fire()
 assert(dock.Enabled)
@@ -234,8 +248,9 @@ click("Copy selected emitter")
 selectObjects({b})
 click("Paste motion")
 assert(b.Speed==a.Speed)
-click("Mint")
-assert(find(dock,"Sky") and plugin.accent==2 and #plugin.saved==2)
+click("Theme")
+click("Ice")
+assert(slots["VFXToolKits.Appearance5"] and #plugin.saved==2)
 click("Tune")
 selectObjects({a})
 set("Burst count","101")
@@ -276,7 +291,7 @@ click("Size")
 assert(history.starts==previousStarts and history.starts==history.ends)
 
 
-for _,theme in ipairs({"Sky","Lilac","Copper","Rose"}) do click(theme) end
+click("Theme") click("Orbit")
 -- 0.4: recipes, scope, review invalidation, local storage and emission budget.
 NumberRange={new=function(lo,hi) return {Min=lo,Max=hi or lo,type="NumberRange"} end}
 local function effect(class,name)
@@ -360,3 +375,150 @@ assert(not parse("NumberSequence","0:1~-1 1:0"))
 assert(not parse("NumberSequence","0:1~inf 1:0"))
 assert(history.starts==history.ends)
 print("Smoke checks passed, including 0.4 recipes, envelopes and budget")
+-- 0.5: settings, contextual help, code generation and conservative optimization.
+click("Theme")
+for _,n in ipairs({"Plum","Ice","Sage","Ember","Paper","Orbit"}) do click(n) end
+set("Accent hex","#010101")
+click("Save appearance")
+assert(find(dock,"Increase text and accent contrast against both surfaces."))
+set("Accent hex","#83EACE")
+click("Corners   ·   12")
+click("Save appearance")
+assert(slots["VFXToolKits.Appearance5"]:find("#83EACE") and #plugin.saved==2)
+click("Restore defaults")
+snapshot("theme5")
+click("Plum")
+click("Emit Code")
+click("? Help")
+click("Português")
+assert(find(dock,"Disparar um efeito no jogo") and slots["VFXToolKits.HelpLanguage"]=="PT")
+click("Voltar para Emit Code")
+local world=obj("Workspace")
+game.Workspace=world
+local group=obj("Folder")
+group.Name="Impact"
+group.Parent=world
+function world:GetChildren() return {group} end
+function world:WaitForChild(name) if name==group.Name then return group end end
+function group:IsDescendantOf(w) return w==world end
+local function fx(kind,name)
+    local o=effect(kind,name)
+    o.Name=name o.Parent=group o.Lifetime=2
+    function o:GetAttributes() return self.attributes or {} end
+    function o:GetTags() return self.tags or {} end
+    function o:GetChildren() return {} end
+    function o:Emit(n) self.emitted=(self.emitted or 0)+n end
+    return o
+end
+local one,two,guard=fx("ParticleEmitter","Dust"),fx("ParticleEmitter","Dust"),fx("ParticleEmitter","Aura")
+local beam=fx("Beam","Arc")
+local flash=fx("Light","Flash")
+flash.Enabled=false
+beam.Segments,beam.CurveSize0,beam.CurveSize1=44,0,0
+beam.Color,beam.Transparency=NumberSequence.new(1),NumberSequence.new(1)
+one.Rate,two.Rate,guard.Rate=90,90,10
+guard.attributes={EmitCount=2}
+function group:GetDescendants() return {one,two,guard,beam,flash} end
+selectObjects({group})
+click("Install module")
+assert(#modules==1 and modules[1].Parent==game.ReplicatedStorage)
+click("Install module")
+assert(#modules==1)
+click("Generate Luau")
+local code=find(dock,"Generated Luau")
+assert(code.Text:find('VFX.emit({"Impact"})',1,true))
+snapshot("code5")
+local called=false
+assert(load(code.Text,"module call","t",{game=game,require=function()
+    return {emit=function(path) called=path[1]=="Impact" end}
+end}))()
+assert(called)
+click("Mode: Module")
+click("Generate Luau")
+assert(code.Text:find("play%(root%)"))
+function code:CaptureFocus() self.focused=true end
+click("Select code")
+assert(code.focused and code.SelectionStart==1 and code.CursorPosition==#code.Text+1)
+local generated=code.Text
+set("Generated Luau","modified")
+assert(code.Text==generated)
+local pendingCalls={}
+local env=setmetatable({workspace=world,task={delay=function(seconds,fn)
+    table.insert(pendingCalls,{seconds,fn})
+end}},{__index=_G})
+local function runSnippet()
+    local start=assert(load(code.Text,"generated","t",env))
+    start()
+    assert(#pendingCalls==1)
+    table.remove(pendingCalls,1)[2]()
+    assert(flash.Enabled and beam.Enabled)
+    table.remove(pendingCalls,1)[2]()
+    assert(not flash.Enabled and beam.Enabled)
+end
+runSnippet()
+assert(one.emitted==12)
+group.Name='FX"\\\n); error("unexpected input") --'
+click("Generate Luau")
+runSnippet()
+assert(one.emitted==24)
+group.Name="Impact"
+click("Preview particles")
+assert(one.emitted==36)
+set("Burst value","0")
+click("Generate Luau")
+assert(code.Text=="")
+local function hasToast()
+    for _,v in ipairs(root.children) do
+        if v.ZIndex==50 and v.Visible==true then return true end
+    end
+end
+assert(hasToast())
+function world:GetChildren() return {group,group} end
+set("Burst value","12")
+click("Generate Luau")
+assert(code.Text=="" and hasToast())
+click("Theme") click("Sage")
+selectObjects({group,one})
+click("Optimize")
+click("Mobile")
+click("Analyze")
+assert(find(dock,"Active 4   /   Possible copies 1"))
+assert(one.Rate==90 and two.Enabled and beam.Segments==44)
+click("Duplicates   /   Keep all")
+click("Analyze")
+snapshot("opt5")
+two.Texture="different"
+click("Optimize now")
+assert(two.Enabled and hasToast())
+two.Texture=nil
+click("Analyze")
+local recordings=history.starts
+click("Optimize now")
+assert(not two.Enabled and one.Rate==50 and guard.Rate==10 and beam.Segments==10)
+assert(history.starts==recordings+1 and history.starts==history.ends)
+one.tags={"protect"}
+one.Rate=400
+click("Analyze")
+click("Optimize now")
+assert(one.Rate==400)
+env.typeof=function(v) if v==group then return "Instance" end return type(v) end
+local VFX=assert(load(io.open("runtime/VFXRuntime.lua"):read("*a"),"VFXRuntime","t",env))()
+function world:GetChildren() return {group} end
+assert(VFX.emit({"Impact"},{count=4}))
+table.remove(pendingCalls,1)[2]()
+assert(flash.Enabled)
+VFX.emit(group)
+table.remove(pendingCalls,2)[2]()
+table.remove(pendingCalls,1)[2]()
+assert(flash.Enabled)
+table.remove(pendingCalls,1)[2]()
+assert(not flash.Enabled)
+click("Playback")
+click("Emit Code")
+local original=modules[1]
+modules[1]=obj("Folder")
+modules[1].Name="VFXRuntime"
+local beforeConflict=history.starts
+click("Install module")
+assert(history.starts==beforeConflict and #modules==1 and modules[1]~=original and hasToast())
+print("0.5 checks passed including generated code and runtime execution")

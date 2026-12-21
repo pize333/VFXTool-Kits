@@ -1,25 +1,68 @@
 # VFXToolKits
 
-Tune a group of Roblox effects without rebuilding each emitter by hand. Scale the size of every spark in a burst, keep the original curves, then preview the result with a single click.
+**0.5.0 · Quality of Life update · Roblox Studio · MIT**
 
-**0.4.0 · Studio plugin · MIT** · [PizeVFX](https://pizevfx.dev/)
+Build an effect, preview it, then call it from a game script. The plugin includes its own small [VFXRuntime](runtime/VFXRuntime.lua). No external modules or web requests are needed.
 
-![Lab, Style and Tune interface preview](docs/preview.png)
+[Download the plugin](https://github.com/pize333/VFXTool-Kits/releases/download/v0.5.0/VFXToolKits-0.5.0.rbxmx) · [Guia em português](docs/GUIA-PT.md) · [Testing status](docs/TESTING.md)
 
-*Layout preview rendered from the plugin UI with simulated selections. Native Studio verification is pending.*
+![Theme editor, Emit Code and optimizer in three different palettes](docs/preview.png)
 
-[Wide layout preview](docs/wide.png)
+*Simulated interface previews rendered from the controls. [View the wide layout](docs/wide.png). Native dock verification is pending.*
 
-The sage interface uses native gradients and translucent surfaces. Navigation moves to a side rail at 520 px and returns to the top in narrow docks. There is no viewport blur or external texture dependency.
+## Install once in Studio
 
-## Install locally
+1. Download the RBXMX above. In a blank place, insert the model under ServerStorage. Keep the **VFXRuntime** ModuleScript inside the **VFXToolKits** Script.
+2. Select the outer Script and choose **Save as Local Plugin**. Keep one plugin copy. Remove the temporary model after the plugin loads.
+3. Open **Plugins → VFXToolKits**. Click **? Help** on any tab for an explanation. Select **Português** for the Portuguese guide.
 
-1. In a blank place, create a Script under ServerStorage and name it VFXToolKits.
-2. Paste the complete [plugin source](src/VFXToolKits.plugin.lua) into the script.
-3. Select it in Explorer and choose **Plugins → Save as Local Plugin**. Save a single copy. Remove the temporary script from ServerStorage after the local plugin loads.
-4. Open **VFXToolKits** from Plugins in Edit mode.
+If building from source, use [the plugin Script](src/VFXToolKits.plugin.lua) and add [the child ModuleScript](runtime/VFXRuntime.lua) named exactly `VFXRuntime` before saving. [Studio plugin setup](https://create.roblox.com/docs/studio/plugins).
 
-[Roblox plugin setup](https://create.roblox.com/docs/studio/plugins) · [Try the demo](examples/StudioDemo.lua) · [Test checklist](docs/TESTING.md)
+## Find a tool
+
+| Group | Tools | What to do |
+| --- | --- | --- |
+| Create | Edit · Style · Lab | Change one property, design curves or combine several settings. |
+| Playback | VFX · Tune · Emit Code | Set up an effect, preview bursts or generate a script. |
+| Tools | Presets · Optimize · Theme | Save drafts, review potential savings or customize the interface. |
+
+Errors appear at the top of the panel. Click to dismiss them. The footer retains the last message until the next action.
+
+## Play your first effect
+
+1. Put a Part named `Impact` in Workspace. Add a ParticleEmitter and switch **Enabled** off so it only fires on demand.
+2. Select Impact. In **Playback → Emit Code**, click **Preview particles** for an immediate burst. Preview skips delay and flashes.
+3. In the place where you want the effect, click **Install module** once. It copies the bundled ModuleScript into ReplicatedStorage. An existing object with the same name is never overwritten. Studio Undo removes a new installation.
+4. Click **Generate Luau → Select code**, then press **Ctrl+C** or **Cmd+C**. Paste both lines into a LocalScript under StarterPlayer → StarterPlayerScripts and run Play.
+
+```lua
+local VFX = require(game.ReplicatedStorage:WaitForChild("VFXRuntime"))
+VFX.emit({"Impact"})
+```
+
+Think of `require` as importing a library in JavaScript. The second line calls a function. Repeat just that call when an ability fires. Use a path like `{"Effects", "Impact"}` or an existing Instance. Every path segment needs a unique name among siblings. Regenerate after moving or renaming effects.
+
+```lua
+VFX.emit({"Effects", "Impact"}, {count = 20, delay = 0.1, flash = 0.4})
+```
+
+- **Burst** sets particles per emitter (1–100). **Delay** waits 0–30 seconds. **Flash** temporarily enables disabled beams, trails and lights for 0.01–10 seconds. Already enabled lights stay on. The module extends overlapping flashes to the latest call.
+- The local example runs for the player executing it. It does not replicate to all players. Generation accepts up to 200 effects and 1,000 particles per burst. The runtime waits up to 10 seconds per missing path segment.
+- Click **Mode: Module** to switch to **Standalone**, then generate again for a longer self-contained script. It requires no module. The plugin does not insert or execute generated LocalScripts.
+
+## Optimize a model
+
+Select a model, open **Tools → Optimize** and choose a suggested total rate or type one. **Analyze** includes descendants once. Browse the list with **Next**. **Optimize now** rechecks the proposed writes and applies them in one Undo recording.
+
+- Rates are reduced proportionally when over budget. Disabled effects are skipped. Objects with tags, attributes or children are protected. If protected emitters already consume the budget, rates stay unchanged.
+- Straight beams with excess segments can be simplified. The floor is 10 segments or the number needed for color and transparency transitions, whichever is larger.
+- Possible copies must share a parent, class, name and compared visual settings. Different names or parents are deliberately excluded. **Keep all** is the default. **Disable copies** turns off extra matches without deleting them. Equal layers may be intentional and scripts can still emit disabled particles.
+- Totals estimate continuous emission. They do not measure FPS, GPU cost or scripted bursts. A lower rate can change the look. Use Undo if needed.
+
+## Personalize your workspace
+
+In **Tools → Theme**, choose Orbit, Plum, Ember, Sage, Ice or Paper. Customize canvas, panels, accent, text and borders with `#RRGGBB` colors. Change corner radius and navigation, then choose **Save appearance**. Auto moves sub-tabs to the side at 520 px. **Restore defaults** returns to Orbit. Appearance and help language are stored locally.
+
 
 ## Build a recipe in Lab
 
@@ -46,7 +89,7 @@ In **Tune**, scroll down to **Particle budget**. Enter the desired total particl
 1. In **Style**, choose a palette or enter three hex colors. The strip previews start, midpoint and end. **Review gradient** loads the draft into Edit.
 2. Select an emitter, Beam or Trail. Check the counts and click **Apply changes**. This replaces the Color sequence.
 3. For a short flare, select **Impact** and choose **Size** for an emitter. Use **WidthScale** for a Trail. **Fade** works with **Transparency**. Review each draft before applying it.
-4. Save the current draft in **Presets** to reuse it. The toolbar accent button cycles Mint, Sky, Lilac, Copper and Rose. This preference is local and independent of effect colors.
+4. Save the current draft in **Presets** to reuse it. Use Tools → Theme to customize the interface independently of effect colors.
 
 The shape plot normalizes its vertical scale to the largest value. Type space-separated time:value pairs, such as `0:0 0.12:1 0.45:0.4 1:0`. Use 2–20 increasing times from 0 to 1. Use `0:0 0.2:2~0.8 1:0` for a peak of 2 with 0.8 variation. Gray shows the variation band. Reverse mirrors the timing and preserves each spread. Omitted spreads default to zero. For gradients with different timing, edit the draft directly, e.g. `0:#FFFFFF 0.2:#FF9900 1:#AC1020`.
 

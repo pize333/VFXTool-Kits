@@ -2,6 +2,13 @@
 
 Local smoke checks exercise the UI callbacks, parsers, a mixed selection, blocked writes, unavailable history, failed finalization, presets, five VFX setups, size keypoints and duplicate targets. Mock settings use an in-memory value. The test harness does not reproduce Roblox permissions, serialization, graphics, exact typography or Undo behavior.
 
+## 0.5 verification
+
+- Offline Lua checks cover all themes, language switching, notifications, short and standalone snippets, module installation with doubles, repeated calls, conflicting names, protected emitters, duplicate review, changed plans and Undo recording boundaries.
+- Roblox Studio compiled the plugin source without starting the plugin. The optimizer was exercised on detached objects. Two matching pairs were found and the proposed rate went from 190 to 70/s. A changed size invalidated the review.
+- The runtime ran on temporary instances in Studio with a detached Folder substituted for Workspace. Overlapping light flashes extended correctly and the final state was restored.
+- Pending native tests include loading the dock, copying text, installing the bundled module, native Undo, restarting Studio and verifying the generated LocalScript in Play. The Studio MCP plugin API permission was unavailable. Images are simulated.
+
 ## Studio checks before release
 
 - [ ] Install locally, open and close via toolbar, then resize to 320 × 420. Scroll to the last control in each tab.

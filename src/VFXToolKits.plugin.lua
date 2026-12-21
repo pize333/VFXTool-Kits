@@ -31,21 +31,40 @@ local stopButton = toolbar:CreateButton(
     "Stop FX"
 )
 
-local widgetInfo = DockWidgetPluginGuiInfo.new(
-    Enum.InitialDockState.Right,
-    false,
-    false,
-    390,
-    620,
-    320,
-    420
-)
+-- The tools live inside the 3D viewport (a ScreenGui per window in CoreGui), so they sit
+-- over the scene like a HUD. Each window is its own ScreenGui, so .Enabled opens or hides it.
+-- Outside Edit (for example a Play client) the old dock widgets are used instead.
+local overlay = {}
+pcall(function()
+    if game:GetService("RunService"):IsEdit() then overlay.core = game:GetService("CoreGui") end
+end)
+function overlay.gui(id)
+    local name = "VFXToolKits." .. id
+    local old = overlay.core:FindFirstChild(name)
+    if old then old:Destroy() end
+    local gui = Instance.new("ScreenGui")
+    gui.Name = name
+    gui.Archivable = false
+    gui.IgnoreGuiInset = true
+    gui.ResetOnSpawn = false
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    gui.DisplayOrder = 20
+    gui.Enabled = false
+    gui.Parent = overlay.core
+    table.insert(overlay, gui)
+    return gui
+end
 
-local widget = plugin:CreateDockWidgetPluginGuiAsync(
-    "VFXToolKits.Main",
-    widgetInfo
-)
-widget.Title = "VFXToolKits"
+local widget
+if overlay.core then
+    widget = overlay.gui("Main")
+else
+    widget = plugin:CreateDockWidgetPluginGuiAsync(
+        "VFXToolKits.Main",
+        DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, false, 390, 620, 320, 420)
+    )
+    widget.Title = "VFXToolKits"
+end
 
 local function finite(n)
     return n and math.abs(n) < math.huge
@@ -569,7 +588,113 @@ local function field(parent,hint,y)
     box.FocusLost:Connect(function() box.UIStroke.Color=line end)
     return box
 end
-local root=node(widget,"Frame",0,0,0,0,bg,0,1)
+-- Window frame for the viewport overlay: drag by the title bar (or anywhere on a bare bar),
+-- × hides it, and the position is clamped to the viewport and remembered per window.
+do
+    local UIS
+    pcall(function() UIS=game:GetService("UserInputService") end)
+    local stack=20
+    local function viewport()
+        local ok,v=pcall(function() return workspace.CurrentCamera.ViewportSize end)
+        if ok and v and v.X>0 then return v end
+        return {X=1280,Y=720}
+    end
+    overlay.viewport=viewport
+    local spots={
+        Main=function(vp,w) return vp.X-w-12,12 end,
+        Windows=function(vp,w,h) return vp.X-w-12,vp.Y-h-12 end,
+        Properties=function() return 12,12 end,
+        Resize=function() return 344,12 end,
+        Retime=function() return 604,12 end,
+        Color=function(_,_,h) return 12,math.max(12,viewport().Y-h-12) end,
+        ["Emit Code"]=function(vp,_,h) return 276,vp.Y-h-12 end,
+        Guide=function(vp,w,h) return math.floor((vp.X-w)/2),math.floor((vp.Y-h)/2) end,
+    }
+    local placers={}
+    function overlay.window(gui,id,title,width,height,bare)
+        local top=bare and 0 or 28
+        local frame=node(gui,"Frame",0,0,width,height+top,bg)
+        frame.Name="Window"
+        frame.Active=true
+        frameStyle(frame,10)
+        local px,py=0,0
+        local key="VFXToolKits.Win."..id
+        local function place(x,y)
+            local vp=viewport()
+            px=math.floor(math.max(0,math.min(x,vp.X-width)))
+            py=math.floor(math.max(0,math.min(y,vp.Y-height-top)))
+            frame.Position=UDim2.fromOffset(px,py)
+        end
+        local saved
+        pcall(function() saved=plugin:GetSetting(key) end)
+        if type(saved)=="table" and tonumber(saved[1]) and tonumber(saved[2]) then
+            place(saved[1],saved[2])
+        else
+            place((spots[id] or spots.Guide)(viewport(),width,height+top))
+        end
+        placers[id]=function() place(px,py) end
+        local function front()
+            stack=stack+1
+            gui.DisplayOrder=stack
+        end
+        local handle=frame
+        if not bare then
+            handle=node(frame,"TextButton",0,0,0,top,nil,0,1)
+            handle.Text=""
+            handle.AutoButtonColor=false
+            local caption=text(node(handle,"TextLabel",12,0,-48,top,nil,0,1),title,14,muted,true)
+            caption.Active=false
+            local close=node(frame,"TextButton",-30,2,26,24,nil,1,0)
+            text(close,"×",20,muted,true,Enum.TextXAlignment.Center)
+            close.Activated:Connect(function() gui.Enabled=false end)
+            local rule=node(frame,"Frame",0,top-1,0,1,surface,0,1)
+            bind(rule,"BackgroundColor3",function() return line end)
+        end
+        local dragging,sx,sy,ox,oy=false,0,0,0,0
+        local function begin(input)
+            front()
+            if input.UserInputType==Enum.UserInputType.MouseButton1 then
+                dragging=true
+                sx,sy,ox,oy=input.Position.X,input.Position.Y,px,py
+            end
+        end
+        local function moved(input)
+            if dragging and input.UserInputType==Enum.UserInputType.MouseMovement then
+                place(ox+input.Position.X-sx,oy+input.Position.Y-sy)
+            end
+        end
+        local function ended(input)
+            if dragging and input.UserInputType==Enum.UserInputType.MouseButton1 then
+                dragging=false
+                pcall(function() plugin:SetSetting(key,{px,py}) end)
+            end
+        end
+        handle.InputBegan:Connect(begin)
+        handle.InputChanged:Connect(moved)
+        handle.InputEnded:Connect(ended)
+        if UIS then
+            UIS.InputChanged:Connect(moved)
+            UIS.InputEnded:Connect(ended)
+        end
+        local body=node(frame,"Frame",0,top,0,0,nil,0,1)
+        body.Size=UDim2.new(1,0,1,-top)
+        body.ClipsDescendants=true
+        return body
+    end
+    -- Keep every window on screen when the viewport is resized.
+    pcall(function()
+        workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+            for _,fn in pairs(placers) do fn() end
+        end)
+    end)
+end
+local root
+if overlay.core then
+    local h=math.max(380,math.min(680,overlay.viewport().Y-134))
+    root=node(overlay.window(widget,"Main","VFXToolKits",372,h),"Frame",0,0,0,0,bg,0,1)
+else
+    root=node(widget,"Frame",0,0,0,0,bg,0,1)
+end
 root.Size=UDim2.fromScale(1,1)
 for i,h in ipairs({12,24,18,9}) do
     round(node(root,"Frame",16+(i-1)*6,24-h/2,4,h,mint),2)
@@ -2165,11 +2290,18 @@ local syncWindows,stopPreview,emitPreview,anyWindow
 do
     local windows,notes,readers={},{},{}
     local function create(id,title,width,height)
-        local info=DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float,false,false,width,height,math.min(width,210),math.min(height,110))
-        local w=plugin:CreateDockWidgetPluginGuiAsync("VFXToolKits.Panel."..id,info)
-        w.Title=title
+        local w,host
+        if overlay.core then
+            w=overlay.gui("Panel."..id)
+            host=overlay.window(w,id,title,width,height,id=="Windows")
+        else
+            local info=DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float,false,false,width,height,math.min(width,210),math.min(height,110))
+            w=plugin:CreateDockWidgetPluginGuiAsync("VFXToolKits.Panel."..id,info)
+            w.Title=title
+            host=w
+        end
         windows[id]=w
-        local pane=node(w,"ScrollingFrame",0,0,0,0,bg,0,1)
+        local pane=node(host,"ScrollingFrame",0,0,0,0,bg,0,1)
         pane.Size=UDim2.fromScale(1,1)
         pane.CanvasSize=UDim2.fromOffset(0,height)
         pane.ScrollBarThickness=4
@@ -2198,7 +2330,7 @@ do
     local function selected()
         local objects=targets()
         if #objects<1 or #objects>200 then
-            report("Select 1–200 effects or their parent.",true)
+            report(#objects<1 and "Select an effect, or the part or model that holds it." or "Select at most 200 effects.",true)
             return
         end
         return objects
@@ -2220,10 +2352,8 @@ do
         write(edits,enabled and "Enable effects" or "Disable effects")
     end
     -- One compact bar: play controls, then the floating tools, then code and the main panel.
-    local names={"Properties","Emit Code","Resize","Retime","Color"}
-    local launch=create("Windows","VFX bar",500,76)
-    local x=12
-    for _,item in ipairs({
+    local names={"Properties","Emit Code","Resize","Retime","Color","Guide"}
+    local items={
         {"Emit",function() emitPreview() end,true},
         {"Stop",function() stopPreview() report("Preview stopped.") end},
         false,
@@ -2233,14 +2363,21 @@ do
         {"Color",function() open("Color") end},
         false,
         {"Code",function() open("Emit Code") end},
-        {"Panel",function() widget.Enabled=true end},
+        {"Panel",function() widget.Enabled=not widget.Enabled end},
+        {"?",function() windows.Guide.Enabled=not windows.Guide.Enabled end},
         {"Close",function()
             stopPreview()
             for _,name in ipairs(names) do windows[name].Enabled=false end
         end},
-    }) do
+    }
+    local x=12
+    for _,item in ipairs(items) do x=x+(item and math.max(28,math.floor(12+6.5*#item[1]))+4 or 11) end
+    local launch=create("Windows","VFX bar",x+8,70)
+    launch.ScrollBarThickness=0
+    x=12
+    for _,item in ipairs(items) do
         if item then
-            local w=math.floor(12+6.5*#item[1])
+            local w=math.max(28,math.floor(12+6.5*#item[1]))
             local b=button(launch,item[1],8,item[2],x,w,0,0,item[3] and mint or nil,item[3] and bg or nil)
             b.Size=UDim2.fromOffset(w,30)
             b.TextSize=13
@@ -2252,8 +2389,11 @@ do
         end
     end
     launch.CanvasSize=UDim2.fromOffset(x+8,76)
-    local prop=create("Properties","Properties",320,400)
+    -- "Emit" window: play and stop on top, then the timing it plays with.
+    local prop=create("Properties","Emit  ·  timing",320,446)
     local amountLabel=label(prop,"Select effects",10,mint,true,16)
+    button(prop,"Emit selection",40,function() emitPreview() end,16,-20,0,0.5,mint,bg)
+    button(prop,"Stop",40,function() stopPreview() report("Preview stopped.") end,4,-20,0.5,0.5)
     local input={}
     local attrs={"EmitCount","EmitDelay","EmitDuration"}
     local defaults={12,0,0}
@@ -2263,20 +2403,20 @@ do
         return tonumber(val)
     end
     for i,name in ipairs({"Burst count","Delay (s)","Duration (s)"}) do
-        local y=44+(i-1)*42
+        local y=88+(i-1)*42
         text(node(prop,"TextLabel",16,y,102,32),name,15,ink,true)
         local box=field(prop,attrs[i],y)
         box.Position=UDim2.fromOffset(122,y)
         box.Size=UDim2.new(1,-138,0,32)
         box.Name=attrs[i] input[i]=box
     end
-    label(prop,"0 s = burst. Above 0 s uses particle Rate.",171,muted)
-    label(prop,"Mixed or blank fields stay unchanged.",193,muted)
+    label(prop,"Duration 0 = one burst of Burst count.",215,muted)
+    label(prop,"Above 0 = emits at Rate for that long.",237,muted)
     readers.Properties=function()
         local list=targets()
         local on=0
         for _,o in ipairs(list) do if o.Enabled then on=on+1 end end
-        amountLabel.Text=#list==0 and "Select an effect or a model with effects"
+        amountLabel.Text=#list==0 and "Select a part or effect to emit"
             or ("%d %s   ·   %d enabled"):format(#list,#list==1 and "effect" or "effects",on)
         for i,b in ipairs(input) do
             local v=list[1] and read(list[1],i)
@@ -2311,9 +2451,9 @@ do
         end
         write(edits,"Set effect timing")
     end
-    button(prop,"Apply timing",226,applyTiming,16,-20,0,0.5,mint,bg)
+    button(prop,"Apply timing",270,applyTiming,16,-20,0,0.5)
     for _,b in ipairs(input) do enterApplies(b,applyTiming) end
-    button(prop,"Clear timing",226,function()
+    button(prop,"Clear timing",270,function()
         local list=selected()
         if not list then return end
         local edits={}
@@ -2324,10 +2464,10 @@ do
         end
         write(edits,"Clear effect timing")
     end,4,-20,0.5,0.5)
-    label(prop,"Enabled   /   changes immediately",272,ink,true)
-    button(prop,"Enable",300,function() setEnabled(true) end,16,-20,0,0.5)
-    button(prop,"Disable",300,function() setEnabled(false) end,4,-20,0.5,0.5)
-    label(prop,"Timing applies to selection + descendants.",341,muted)
+    label(prop,"Constant emission   /   changes the scene now",316,ink,true)
+    button(prop,"Enable",344,function() setEnabled(true) end,16,-20,0,0.5)
+    button(prop,"Disable",344,function() setEnabled(false) end,4,-20,0.5,0.5)
+    label(prop,"Applies to the selection and everything inside it.",385,muted)
     local generation=0
     local function discard(o)
         if activeCopies[o] then activeCopies[o]=nil o:Destroy() end
@@ -2538,6 +2678,33 @@ do
         button(color,"Apply color",207,applyColor,16,-32,0,1,mint,bg)
         enterApplies(hex,applyColor)
     end
+    -- "How it works" card: the whole workflow in four lines, shown once on first open.
+    local guide=create("Guide","How it works",330,206)
+    for i,line in ipairs({
+        {"1   Select","an effect, or the part or model that holds it."},
+        {"2   Emit","plays a preview copy here.  Stop clears it."},
+        {"3   Tune","with Timing, Resize, Retime and Color. Enter applies, Ctrl+Z undoes."},
+        {"4   Code","gives the line that plays it in your game."},
+    }) do
+        local y=10+(i-1)*42
+        text(node(guide,"TextLabel",16,y,74,20),line[1],15,mint,true)
+        local body=label(guide,line[2],y,ink,false,14)
+        body.Position=UDim2.fromOffset(92,y)
+        body.Size=UDim2.new(1,-104,0,38)
+        body.TextWrapped=true
+        body.TextTruncate=Enum.TextTruncate.None
+        body.TextYAlignment=Enum.TextYAlignment.Top
+    end
+    overlay.bar=function(on)
+        windows.Windows.Enabled=on
+        if not on then for _,name in ipairs(names) do windows[name].Enabled=false end end
+        local seen
+        pcall(function() seen=plugin:GetSetting("VFXToolKits.SeenGuide") end)
+        if on and not seen then
+            windows.Guide.Enabled=true
+            pcall(function() plugin:SetSetting("VFXToolKits.SeenGuide",true) end)
+        end
+    end
     anyWindow=function()
         for id in pairs(readers) do if visible(id) then return true end end
         return false
@@ -2549,7 +2716,7 @@ do
             for id,fn in pairs(readers) do if visible(id) then fn() end end
         end)
     end
-    button(root,"Windows",10,function() open("Windows") end,-159,77,1,0,surface,mint)
+    button(root,"Quick bar",10,function() overlay.bar(not windows.Windows.Enabled) end,-159,77,1,0,surface,mint)
     syncWindows()
 end
 
@@ -2590,12 +2757,18 @@ plugin.Unloading:Connect(function()
     selectionChanged:Disconnect()
     undo:Disconnect()
     redo:Disconnect()
+    for _,gui in ipairs(overlay) do pcall(function() gui:Destroy() end) end
 end)
 widget:GetPropertyChangedSignal("Enabled"):Connect(function()
     toolbarButton:SetActive(widget.Enabled)
     if widget.Enabled then refresh() updateModuleStatus() refreshRock() end
 end)
-local function toggleWidget() widget.Enabled = not widget.Enabled end
+-- In the viewport, the toolbar button shows or hides the panel and the quick bar together.
+local function toggleWidget()
+    local on = not widget.Enabled
+    widget.Enabled = on
+    if overlay.core then overlay.bar(on) end
+end
 local function emitSelected()
     local ok,err=pcall(emitPreview)
     if not ok then report("Action failed. Check Output for details.",true) warn("VFXToolKits: "..tostring(err)) end
@@ -2615,6 +2788,15 @@ pcall(function()
         action.Triggered:Connect(a[4])
     end
 end)
+-- The overlay reopens if it was open when Studio last closed, as the old dock did.
+if overlay.core then
+    local wasOpen
+    pcall(function() wasOpen=plugin:GetSetting("VFXToolKits.PanelOpen") end)
+    widget:GetPropertyChangedSignal("Enabled"):Connect(function()
+        pcall(function() plugin:SetSetting("VFXToolKits.PanelOpen",widget.Enabled) end)
+    end)
+    if wasOpen==true then toggleWidget() end
+end
 toolbarButton:SetActive(widget.Enabled)
 local savedTab=nil
 pcall(function() savedTab=tonumber(plugin:GetSetting(tabKey)) end)

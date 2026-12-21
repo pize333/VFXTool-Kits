@@ -27,18 +27,21 @@ Build an effect, preview it, then call it from a game script. The plugin include
 
 If building from source, use [the plugin Script](src/VFXToolKits.plugin.lua) and add [the child ModuleScript](runtime/VFXRuntime.lua) named exactly `VFXRuntime` before saving. For Rocks, add a second child named Rock using [Rock.luau](runtime/Rock/Rock.luau), its ten dependencies and a RemoteEvent named Replicate. The RBXMX already has this structure. [Studio plugin setup](https://create.roblox.com/docs/studio/plugins).
 
-## Floating windows
+## Tools inside the viewport
 
-Click **Windows** next to **? Help** to open the compact **VFX bar**: **Emit** and **Stop** play the selection, and **Timing**, **Resize**, **Retime**, **Color** and **Code** open their tools. **Panel** brings back the main dock and **Close** hides the tool windows. Press Enter in any field to apply it. Drag their Studio title bars to place them around your viewport or dock them. They are native Studio widgets, so exact title bar appearance and minimum sizes depend on Studio.
+Everything opens **over the 3D viewport**, like a HUD, not as separate Studio windows. The **VFXToolKits** toolbar button shows or hides the main panel (right side) and the **quick bar** (bottom right). The first time, a **How it works** card explains the four steps:
 
-![Independent Emit, Properties, Resize, Retime, Color and Emit Code controls](docs/windows.png)
+1. **Select** an effect, or the part or model that holds it.
+2. **Emit** plays a preview copy in place. **Stop** clears it.
+3. **Tune** with **Timing**, **Resize**, **Retime** and **Color**. Enter applies, Ctrl+Z undoes.
+4. **Code** gives the line that plays the effect in your game.
 
-*Simulated arrangement rendered from the plugin controls. The Studio dock is pending native verification.*
+Drag a window by its title bar. Positions are remembered and kept on screen when the viewport changes size. **×** hides one window, **Close** on the bar hides all tool windows, **Panel** toggles the main panel and **?** reopens the card. In a running playtest the windows fall back to Studio dock widgets.
 
 | Window | What it does |
 | --- | --- |
-| Properties | Reads timing on the selection and descendants. Mixed or blank fields are preserved. Apply timing writes numeric attributes. Clear timing removes those three attributes. Enable and Disable change Enabled immediately. |
-| Emit | Plays temporary copies using the saved timing. Stop removes the copies. Selection changes, closing Emit and unloading the plugin also clean up previews. |
+| Emit · timing (bar: **Timing**) | **Emit selection** and **Stop** at the top. Below: Burst count, Delay and Duration of the selection and everything inside it. Mixed or blank fields are preserved. Apply timing writes numeric attributes, Clear timing removes them. Enable and Disable change constant emission immediately. |
+| Quick bar **Emit** / **Stop** | Plays temporary copies using the saved timing, and removes them. Selection changes, hiding the bar and unloading the plugin also clean up previews. |
 | Emit Code | Select one uniquely named Workspace object. Select all, copy and paste into a LocalScript. Module setup opens the installer. |
 | Resize | Scales particle size curves, beam widths, trail width curves and light range. |
 | Retime | Scales particle and trail lifetime, delay and duration. The last two are stored as attributes. Does not change animation speed or particle velocity. |

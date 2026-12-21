@@ -14,7 +14,7 @@ local function signal()
     return t
 end
 local function object(kind)
-    local obj = {AbsoluteSize={X=358},kind=kind,MouseButton1Down=signal(),MouseButton1Up=signal(),MouseMoved=signal(),MouseLeave=signal(),Activated=signal(),Focused=signal(),FocusLost=signal(),events={}}
+    local obj = {AbsoluteSize={X=358},kind=kind,MouseButton1Down=signal(),MouseButton1Up=signal(),MouseMoved=signal(),MouseLeave=signal(),Activated=signal(),Focused=signal(),FocusLost=signal(),InputBegan=signal(),InputChanged=signal(),InputEnded=signal(),events={}}
     function obj:GetPropertyChangedSignal(prop)
         self.events[prop] = self.events[prop] or signal()
         return self.events[prop]
@@ -71,6 +71,11 @@ end
 local identity = function(_,v) return v end
 game = {Selection=selection,ChangeHistoryService=history,HttpService={JSONEncode=identity,JSONDecode=identity}}
 function game:GetService(k) return assert(self[k]) end
+-- The tools draw in the viewport: one ScreenGui per window under CoreGui (Edit only).
+local coreGui = object("CoreGui")
+function coreGui:FindFirstChild(name) for _,c in ipairs(self.children) do if c.Name==name then return c end end end
+game.CoreGui = coreGui
+game.RunService = {IsEdit=function() return true end}
 local panels={}
 local dock = object("Dock")
 local button = {Click=signal(),SetActive=function() end}
@@ -92,7 +97,7 @@ plugin = {Unloading=signal(),CreateToolbar=function() return {CreateButton=funct
 local slots={}
 local oldGet,oldSet=plugin.GetSetting,plugin.SetSetting
 local function slotted(k)
-    return k=="VFXToolKits.HelpLanguage" or k=="VFXToolKits.Appearance5" or k=="VFXToolKits.LastTab" or k:match("^VFXToolKits%.Recipe")
+    return k=="VFXToolKits.HelpLanguage" or k=="VFXToolKits.Appearance5" or k=="VFXToolKits.LastTab" or k=="VFXToolKits.SeenGuide" or k=="VFXToolKits.PanelOpen" or k:match("^VFXToolKits%.Recipe") or k:match("^VFXToolKits%.Win%.")
 end
 function plugin:GetSetting(k)
     if slotted(k) then return slots[k] end
@@ -114,6 +119,13 @@ script={FindFirstChild=function() return {IsA=function() return true end,Clone=f
 end} end}
 local src = io.open("src/VFXToolKits.plugin.lua"):read("*a")
 local api = assert(load(src.."\nreturn {parseValue, plan, commit, readPresets, formatValue}"))()
+-- No dock widgets in Edit: the main panel and every tool window are ScreenGuis in CoreGui.
+for _,gui in ipairs(coreGui.children) do
+    assert(gui.kind=="ScreenGui" and gui.Archivable==false and gui.IgnoreGuiInset==true)
+    if gui.Name=="VFXToolKits.Main" then dock=gui
+    else panels[assert(gui.Name:match("^VFXToolKits%.Panel%.(.+)$"))]=gui end
+end
+assert(dock.kind=="ScreenGui" and panels.Windows and panels.Guide and panels.Emit==nil)
 local parse = api[1]
 local function find(parent,key,kind)
     if kind=="TextButton" and parent.Visible==false then return nil end
@@ -145,7 +157,11 @@ end
 local function obj(kind)
     return {ClassName=kind,IsA=function(_,test) return test==kind end}
 end
-local root=dock.children[1]
+local function rootOf(o)
+    if o.events.AbsoluteSize then return o end
+    for _,c in ipairs(o.children) do local r=rootOf(c) if r then return r end end
+end
+local root=rootOf(dock)
 for _,width in ipairs({320,520,700,390}) do
     root.AbsoluteSize.X=width
     root:GetPropertyChangedSignal("AbsoluteSize"):fire()
@@ -153,7 +169,13 @@ for _,width in ipairs({320,520,700,390}) do
     assert(tab.Size[2]==(width>=520 and 92 or -12))
 end
 button.Click:fire()
-assert(dock.Enabled)
+-- Opening shows the panel, the quick bar and, the first time only, the How it works card.
+assert(dock.Enabled and panels.Windows.Enabled and panels.Guide.Enabled)
+panels.Guide.Enabled=false
+button.Click:fire()
+assert(not dock.Enabled and not panels.Windows.Enabled)
+button.Click:fire()
+assert(dock.Enabled and panels.Windows.Enabled and not panels.Guide.Enabled)
 click("Apply changes")
 assert(history.starts==0)
 assert(parse("boolean","false")==false and parse("boolean","yes")==nil)
@@ -593,14 +615,36 @@ local function press(id,key)
 end
 local function enter(id,key,value)
     local field=find(panels[id],key)
-    for _,v in ipairs(panels[id].children[1].children) do if v.Name==key then field=v end end
+    local function named(o)
+        if o.Name==key then field=o end
+        for _,c in ipairs(o.children) do named(c) end
+    end
+    named(panels[id])
     assert(field,key)
     field.Text=value
     field:GetPropertyChangedSignal("Text"):fire()
 end
-click("Windows")
+if not panels.Windows.Enabled then click("Quick bar") end
+assert(panels.Windows.Enabled)
 -- The launcher is now one compact bar; Emit and Stop live on it directly.
 assert(panels.Emit==nil)
+-- Dragging a title bar moves the window, keeps it on screen and remembers where it was left.
+do
+    local frame=panels.Resize.children[1]
+    local handle
+    for _,c in ipairs(frame.children) do if c.kind=="TextButton" and not handle then handle=c end end
+    local x0,y0=frame.Position[2],frame.Position[4]
+    local function at(kind,x,y) return {UserInputType=kind,Position={X=x,Y=y}} end
+    for _,fn in ipairs(handle.InputBegan) do fn(at("MouseButton1",10,10)) end
+    for _,fn in ipairs(handle.InputChanged) do fn(at("MouseMovement",60,40)) end
+    for _,fn in ipairs(handle.InputEnded) do fn(at("MouseButton1",60,40)) end
+    assert(frame.Position[2]==x0+50 and frame.Position[4]==y0+30)
+    assert(slots["VFXToolKits.Win.Resize"][1]==x0+50)
+    for _,fn in ipairs(handle.InputBegan) do fn(at("MouseButton1",0,0)) end
+    for _,fn in ipairs(handle.InputChanged) do fn(at("MouseMovement",-5000,-5000)) end
+    for _,fn in ipairs(handle.InputEnded) do fn(at("MouseButton1",0,0)) end
+    assert(frame.Position[2]==0 and frame.Position[4]==0)
+end
 for id,key in pairs({Properties="Timing",["Emit Code"]="Code",Resize="Resize",Retime="Retime",Color="Color"}) do
     press("Windows",key)
     assert(panels[id].Enabled)

@@ -628,6 +628,15 @@ if not panels.Windows.Enabled then click("Quick bar") end
 assert(panels.Windows.Enabled)
 -- The launcher is now one compact bar; Emit and Stop live on it directly.
 assert(panels.Emit==nil)
+-- Undragged windows are re-anchored to their corner each time they open (bar: bottom right).
+do
+    local bar=panels.Windows.children[1]
+    bar.Position=UDim2.fromOffset(9999,9999)
+    panels.Windows.Enabled=false
+    panels.Windows.Enabled=true
+    panels.Windows:GetPropertyChangedSignal("Enabled"):fire()
+    assert(bar.Position[2]<1280 and bar.Position[4]==720-70-12)
+end
 -- Dragging a title bar moves the window, keeps it on screen and remembers where it was left.
 do
     local frame=panels.Resize.children[1]

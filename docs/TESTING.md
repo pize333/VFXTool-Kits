@@ -24,7 +24,9 @@ Native, installed plugin (published test place, temporary Part removed afterward
 
 Viewport overlay (after the checks above): a probe ScreenGui in CoreGui was created and read back natively in Edit (CoreGui readable, `RunService:IsEdit()` true, AbsolutePosition correct). The Studio MCP capture shows only the 3D scene and its mouse tool cannot click the Edit viewport, so the overlay windows, dragging and click-through to the selection are simulated only (smoke test: one ScreenGui per window, first-run card, toggle, drag with clamping and saved position).
 
-Not verified natively: the overlay in a restarted Studio, plugin actions and shortcut binding, the Install/Upgrade module flow, and text fit at 320 and 530 px. The Studio MCP key tool does not type characters into plugin TextBoxes, so the factor was set by script before the real Enter key.
+After a Studio restart the overlay build loaded with no VFXToolKits errors. Natively, read by script in Edit: all eight ScreenGuis (Main, quick bar, Emit · timing, Emit Code, Resize, Retime, Color, How it works) exist in CoreGui; with all of them open, no label or button reported `TextFits = false`; selecting a Part with a disabled emitter showed "1 effect · 0 enabled" in the Emit window and "1 selected / Part" in the panel. Two bugs found and fixed afterwards (smoke-tested, not yet seen in Studio): the bar, Emit Code and Color were placed below the bottom edge because the viewport was still settling at load, and a window opened other than from the bar could show a stale selection.
+
+Not verified natively: what the overlay looks like (the MCP capture renders only the 3D scene), dragging and whether a click on the overlay keeps the selection (the MCP mouse tool cannot click the Edit viewport), plugin actions and shortcut binding, the Install/Upgrade module flow, and text fit at 320 and 530 px. The Studio MCP key tool does not type characters into plugin TextBoxes, so the factor was set by script before the real Enter key.
 
 ## 0.7 verification
 

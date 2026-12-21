@@ -627,12 +627,16 @@ do
         end
         local saved
         pcall(function() saved=plugin:GetSetting(key) end)
-        if type(saved)=="table" and tonumber(saved[1]) and tonumber(saved[2]) then
-            place(saved[1],saved[2])
-        else
-            place((spots[id] or spots.Guide)(viewport(),width,height+top))
+        local custom=type(saved)=="table" and tonumber(saved[1]) and tonumber(saved[2])
+        -- Until the user drags a window it follows its default corner, recomputed on open,
+        -- because Studio's viewport is still settling while plugins load.
+        local function settle()
+            if custom then place(px,py)
+            else place((spots[id] or spots.Guide)(viewport(),width,height+top)) end
         end
-        placers[id]=function() place(px,py) end
+        if custom then place(saved[1],saved[2]) else settle() end
+        placers[id]=settle
+        gui:GetPropertyChangedSignal("Enabled"):Connect(function() if gui.Enabled then settle() end end)
         local function front()
             stack=stack+1
             gui.DisplayOrder=stack
@@ -666,6 +670,7 @@ do
         local function ended(input)
             if dragging and input.UserInputType==Enum.UserInputType.MouseButton1 then
                 dragging=false
+                custom=true
                 pcall(function() plugin:SetSetting(key,{px,py}) end)
             end
         end
@@ -683,9 +688,16 @@ do
     end
     -- Keep every window on screen when the viewport is resized.
     pcall(function()
-        workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+        local link
+        local function follow()
+            if link then link:Disconnect() end
+            link=workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+                for _,fn in pairs(placers) do fn() end
+            end)
             for _,fn in pairs(placers) do fn() end
-        end)
+        end
+        follow()
+        workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(follow)
     end)
 end
 local root
@@ -2301,6 +2313,10 @@ do
             host=w
         end
         windows[id]=w
+        -- However a window is opened (bar, ×, shortcut, restore), it shows the current selection.
+        w:GetPropertyChangedSignal("Enabled"):Connect(function()
+            if w.Enabled and readers[id] then withTargets(readers[id]) end
+        end)
         local pane=node(host,"ScrollingFrame",0,0,0,0,bg,0,1)
         pane.Size=UDim2.fromScale(1,1)
         pane.CanvasSize=UDim2.fromOffset(0,height)

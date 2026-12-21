@@ -737,6 +737,15 @@ assert(old.Name=="VFXRuntime_0.7.0_backup" and #modules==3 and modules[3].VFXToo
 assert(history.starts==starts+1 and find(dock,"Install module"))
 click("Install module")
 assert(#modules==3 and history.starts==starts+1)
+-- A module without a VFXToolKits version is someone else's: never renamed.
+local current=modules[3]
+current.Name="VFXRuntime_moved"
+local foreign={Name="VFXRuntime",GetAttribute=function() return nil end,IsA=function(_,k) return k=="ModuleScript" end}
+table.insert(modules,foreign)
+click("Install module")
+assert(foreign.Name=="VFXRuntime" and #modules==4 and history.starts==starts+1 and hasToast())
+table.remove(modules,4)
+current.Name="VFXRuntime"
 
 selectObjects({})
 toolButtons["Emit FX"].Click:fire()
@@ -783,5 +792,35 @@ assert(cleanup>1.4 and cleanup<1.6)
 while #pendingCalls>0 do table.remove(pendingCalls,1)[2]() end
 assert(spark.emitted==5 and spawned.dead)
 assert(not pcall(VFX.spawn,template,nil)) -- warn() raises in this harness
+-- A Folder template gets an invisible anchored host; loose effects move onto it to render.
+local hostPart,loose
+env.Vector3={new=function(...) return {...} end}
+env.Instance={new=function(kind)
+    local p=obj(kind)
+    function p:IsA(t) return t==kind or (kind=="Part" and t=="BasePart") end
+    function p:GetDescendants() return {loose.Parent==self and loose or nil} end
+    function p:IsDescendantOf(w) return w==world end
+    function p:Destroy() self.dead=true end
+    hostPart=p
+    return p
+end}
+local folderTemplate=obj("Folder")
+folderTemplate.Name="Burst"
+function folderTemplate:Clone()
+    local f=obj("Folder")
+    f.Name="Burst"
+    loose=fx("ParticleEmitter","Loose")
+    loose.Lifetime=NumberRange.new(0.2,0.4)
+    loose.Parent=f
+    function loose:IsDescendantOf(o) return o==hostPart or o==world end
+    function f:GetDescendants() return {loose.Parent==self and loose or nil} end
+    return f
+end
+local spot=env.CFrame.new(3)
+local burstHost=VFX.spawn(folderTemplate,spot,{count=4})
+assert(burstHost==hostPart and loose.Parent==hostPart and hostPart.CFrame==spot)
+assert(hostPart.Anchored and not hostPart.CanCollide and hostPart.Transparency==1 and hostPart.Parent==world)
+while #pendingCalls>0 do table.remove(pendingCalls,1)[2]() end
+assert(loose.emitted==4 and hostPart.dead)
 assert(history.starts==history.ends)
 print("0.8 checks passed: current values, live curves, upgrade, shortcuts, stop and spawn")

@@ -1,6 +1,6 @@
 # VFXToolKits em cinco minutos
 
-1. Baixe o [plugin 0.8.0](https://github.com/pize333/VFXTool-Kits/releases/download/v0.8.0/VFXToolKits-0.8.0.rbxmx). Em uma place de teste, insira o modelo no ServerStorage e salve o Script externo como plugin local. Mantenha os dois módulos Rock e VFXRuntime dentro dele.
+1. Baixe o [plugin 0.8.0](https://github.com/pize333/VFXTool-Kits/releases). Em uma place de teste, insira o modelo no ServerStorage e salve o Script externo como plugin local. Mantenha os dois módulos Rock e VFXRuntime dentro dele.
 2. Abra o plugin e clique em **? Help → Português**. A ajuda acompanha a aba aberta.
 3. Crie uma Part chamada Impact no Workspace. Coloque um ParticleEmitter dentro dela e desligue Enabled. Selecione Impact.
 4. Em **Playback → Emit Code**, clique em **Preview particles**. Para usar no jogo, clique em **Install module** uma vez nessa place. Isso adiciona o módulo ao ReplicatedStorage.

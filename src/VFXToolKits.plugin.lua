@@ -1559,14 +1559,17 @@ local function moduleState(name)
         end
     end
     if not found then return "missing" end
-    if found:GetAttribute(versionAttr[name])==versions[name] then return "ready",found end
-    return "outdated",found
+    local tag=found:GetAttribute(versionAttr[name])
+    if tag==versions[name] then return "ready",found end
+    -- Only copies this plugin installed carry a version. Anything else is left alone.
+    if type(tag)=="string" then return "outdated",found end
+    return "conflict",found
 end
 local function installModule(name,check)
     local state,old=moduleState(name)
     if state=="ready" then return report(name.." "..versions[name].." is already installed.") end
     if state=="conflict" then
-        return report("Several objects named "..name.." in ReplicatedStorage. Rename extras, then install.",true)
+        return report("ReplicatedStorage."..name.." exists without a VFXToolKits version. Rename it, then install.",true)
     end
     local template=script:FindFirstChild(name)
     if not template or not template:IsA("ModuleScript") or (check and not check(template)) then
@@ -1574,12 +1577,11 @@ local function installModule(name,check)
     end
     local copy=template:Clone()
     copy:SetAttribute(versionAttr[name],versions[name])
-    local edits={}
+    -- Parent the new copy first: if only one write succeeds, the old module keeps working.
+    local edits={{copy,"Parent",storageService}}
     if old then
-        local previous=old:GetAttribute(versionAttr[name])
-        table.insert(edits,{old,"Name",name.."_"..tostring(previous or "old").."_backup"})
+        table.insert(edits,{old,"Name",name.."_"..tostring(old:GetAttribute(versionAttr[name])).."_backup"})
     end
-    table.insert(edits,{copy,"Parent",storageService})
     local msg,warning=commit(edits,(old and "Upgrade " or "Install ")..name)
     if not copy.Parent then copy:Destroy() end
     if warning then return report(msg,true) end

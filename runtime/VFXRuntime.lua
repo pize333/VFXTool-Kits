@@ -137,6 +137,8 @@ local function frame(where)
     return nil
 end
 
+-- template: a Model, a BasePart, or a Folder of emitters, beams, lights and attachments.
+-- Templates that contain parts should be a Model so the whole group moves together.
 -- options: count, delay, flash, parent (default Workspace), keep (skip cleanup),
 -- lifetime (seconds before cleanup, default: computed from the effect).
 function VFX.spawn(template,where,options)
@@ -161,6 +163,17 @@ function VFX.spawn(template,where,options)
         host.Size=Vector3.new(1,1,1)
         host.CFrame=cf
         copy.Parent=host
+        -- Emitters, beams and lights only render under a part or attachment.
+        local loose=copy:GetDescendants()
+        table.insert(loose,1,copy)
+        for _,item in ipairs(loose) do
+            local parent=item.Parent
+            if parent and item:IsA("Attachment") and not parent:IsA("BasePart") then
+                item.Parent=host
+            elseif parent and isEffect(item) and not (parent:IsA("BasePart") or parent:IsA("Attachment")) then
+                item.Parent=host
+            end
+        end
     end
     local parts=host:GetDescendants()
     table.insert(parts,host)

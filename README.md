@@ -4,7 +4,7 @@
 
 Build an effect, preview it, then call it from a game script. The plugin includes its own small [VFXRuntime](runtime/VFXRuntime.lua). No external modules or web requests are needed.
 
-[Download the plugin](https://github.com/pize333/VFXTool-Kits/releases/download/v0.8.0/VFXToolKits-0.8.0.rbxmx) · [Guia em português](docs/GUIA-PT.md) · [Testing status](docs/TESTING.md)
+[Download the plugin](https://github.com/pize333/VFXTool-Kits/releases) · [Guia em português](docs/GUIA-PT.md) · [Testing status](docs/TESTING.md)
 
 ## New in 0.8
 
@@ -112,7 +112,7 @@ VFX.emit("Effects/Impact")   -- same path, shorter
 VFX.stop("Effects/Impact")   -- cancel timing that has not fired yet
 ```
 
-**Reusable effects.** Keep a template in ReplicatedStorage (a Model, a Part, or a Folder of emitters and lights) and spawn a fresh copy each time. Parts are anchored and non-colliding. The copy is removed after its longest delay, duration and particle lifetime, plus half a second.
+**Reusable effects.** Keep a template in ReplicatedStorage (a Model, a Part, or a Folder of emitters and lights) and spawn a fresh copy each time. Parts are anchored and non-colliding. A Folder gets an invisible host part, and loose emitters, lights and attachments move onto it so they render; use a Model when the template has its own parts. The copy is removed after its longest delay, duration and particle lifetime, plus half a second.
 
 ```lua
 local VFX = require(game.ReplicatedStorage:WaitForChild("VFXRuntime"))

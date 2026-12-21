@@ -613,6 +613,9 @@ do
     local placers={}
     function overlay.window(gui,id,title,width,height,bare)
         local top=bare and 0 or 28
+        -- A function height follows the viewport (the main panel fills it top to bottom).
+        local fit=type(height)=="function" and height
+        if fit then height=fit(viewport()) end
         local frame=node(gui,"Frame",0,0,width,height+top,bg)
         frame.Name="Window"
         frame.Active=true
@@ -631,6 +634,10 @@ do
         -- Until the user drags a window it follows its default corner, recomputed on open,
         -- because Studio's viewport is still settling while plugins load.
         local function settle()
+            if fit then
+                height=fit(viewport())
+                frame.Size=UDim2.fromOffset(width,height+top)
+            end
             if custom then place(px,py)
             else place((spots[id] or spots.Guide)(viewport(),width,height+top)) end
         end
@@ -702,9 +709,10 @@ do
 end
 local root
 if overlay.core then
-    local h=math.max(380,math.min(680,overlay.viewport().Y-134))
     -- The panel header already shows the name, so its title bar is a plain drag strip.
-    root=node(overlay.window(widget,"Main","",372,h),"Frame",0,0,0,0,bg,0,1)
+    -- Its height fills the viewport above the quick bar, recomputed whenever it opens.
+    local function fit(vp) return math.max(380,math.min(720,vp.Y-52)) end
+    root=node(overlay.window(widget,"Main","",372,fit),"Frame",0,0,0,0,bg,0,1)
 else
     root=node(widget,"Frame",0,0,0,0,bg,0,1)
 end

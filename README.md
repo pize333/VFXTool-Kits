@@ -1,14 +1,24 @@
 # VFXToolKits
 
-**0.7.0 · Floating windows · Roblox Studio · MIT**
+**0.8.0 · Quality of Life · Roblox Studio · MIT**
 
 Build an effect, preview it, then call it from a game script. The plugin includes its own small [VFXRuntime](runtime/VFXRuntime.lua). No external modules or web requests are needed.
 
-[Download the plugin](https://github.com/pize333/VFXTool-Kits/releases/download/v0.7.0/VFXToolKits-0.7.0.rbxmx) · [Guia em português](docs/GUIA-PT.md) · [Testing status](docs/TESTING.md)
+[Download the plugin](https://github.com/pize333/VFXTool-Kits/releases) · [Guia em português](docs/GUIA-PT.md) · [Testing status](docs/TESTING.md)
 
-![Rock presets, Emit Code and Theme in three different palettes](docs/preview.png)
+## New in 0.8
 
-*Simulated interface previews rendered from the controls. [View the wide layout](docs/wide.png). Native dock verification is pending.*
+- **Tools inside the viewport.** The panel, a one-row quick bar and small Timing, Resize, Retime, Color and Code windows float over the 3D scene, draggable and remembered. No explanatory text: just fields and buttons.
+- **Spawn effects anywhere.** `VFX.spawn(template, where)` clones an effect stored in ReplicatedStorage, places it at a position, part or character, plays it and deletes it when the last particle fades. `VFX.stop(target)` cancels pending timing. `VFX.emit("Effects/Impact")` accepts a short path.
+- **One-click upgrades.** Install module and Install Rock detect an older copy, rename it to `VFXRuntime_0.7.0_backup` and install the new one in a single Undo step. Nothing is deleted.
+- **Read before you write.** Edit shows the current value of the property when Value is empty. **Use current** copies it into the field, and **Enter** applies. In Style, **From selection** and **Load curve** read the selected effect's gradient and Size, WidthScale or Transparency curve.
+- **Faster in big places.** Selection and Undo updates run once per frame, skip hidden tools and share one descendant scan. The curve plot redraws once per frame while typing.
+- **Shortcuts.** The toolbar has **Emit FX** and **Stop FX**. Bind keys in **File → Advanced → Customize Shortcuts** by searching for VFXToolKits (Emit selected, Stop preview, Toggle panel).
+- Emit Code follows the selection while its tab is open, and the dock reopens on the last tool you used.
+
+![The 0.8 tools over the viewport: Timing, Resize, Retime, Color and Code windows, the quick bar and the main panel](docs/overlay.png)
+
+*Rendered from the plugin's own controls at their default positions (the Studio capture tool cannot see GUI drawn over the viewport). Checked in Studio from the user's screenshots: see [TESTING](docs/TESTING.md).*
 
 ## Install once in Studio
 
@@ -18,29 +28,29 @@ Build an effect, preview it, then call it from a game script. The plugin include
 
 If building from source, use [the plugin Script](src/VFXToolKits.plugin.lua) and add [the child ModuleScript](runtime/VFXRuntime.lua) named exactly `VFXRuntime` before saving. For Rocks, add a second child named Rock using [Rock.luau](runtime/Rock/Rock.luau), its ten dependencies and a RemoteEvent named Replicate. The RBXMX already has this structure. [Studio plugin setup](https://create.roblox.com/docs/studio/plugins).
 
-## Floating windows
+## Tools inside the viewport
 
-Click **Windows** next to **? Help**. Choose any combination of tools. Drag their Studio title bars to place them around your viewport or dock them. They are native Studio widgets, so exact title bar appearance and minimum sizes depend on Studio.
+Everything opens **over the 3D viewport**, like a HUD. The **VFXToolKits** toolbar button shows or hides the main panel (right) and the **quick bar** (bottom center). The tool windows are bare: fields and buttons, no explanatory text. Problems show as a short red pill above the window.
 
-![Independent Emit, Properties, Resize, Retime, Color and Emit Code controls](docs/windows.png)
+Select an effect (or the part or model that holds it), press **Emit** to preview, tune it, then **Code** for the game line. Drag a window by its title bar; positions are remembered and kept on screen. **×** hides one window, **Close** hides all tool windows, **Panel** toggles the main panel. In a running playtest the windows fall back to Studio dock widgets.
 
-*Simulated arrangement rendered from the plugin controls. The Studio dock is pending native verification.*
-
-| Window | What it does |
+| Bar button | What it does |
 | --- | --- |
-| Properties | Reads timing on the selection and descendants. Mixed or blank fields are preserved. Apply timing writes numeric attributes. Clear timing removes those three attributes. Enable and Disable change Enabled immediately. |
-| Emit | Plays temporary copies using the saved timing. Stop removes the copies. Selection changes, closing Emit and unloading the plugin also clean up previews. |
-| Emit Code | Select one uniquely named Workspace object. Select all, copy and paste into a LocalScript. Module setup opens the installer. |
-| Resize | Scales particle size curves, beam widths, trail width curves and light range. |
-| Retime | Scales particle and trail lifetime, delay and duration. The last two are stored as attributes. Does not change animation speed or particle velocity. |
-| Color | Pick RGB values or type a hex code. Apply color replaces gradients with a single color. |
+| **Emit** / **Stop** | Plays temporary copies of the selection using its timing, and removes them. Selection changes, hiding the bar and unloading the plugin also clean up previews. |
+| **Timing** | Count, Delay and Duration for the selection and everything inside it. Blank or mixed fields are kept. Apply writes the attributes, Clear removes them. |
+| **Resize** | Scales particle size curves, beam widths, trail width curves and light range. |
+| **Retime** | Scales particle and trail lifetime, delay and duration. |
+| **Color** | Hex or RGB. Apply replaces gradients with a single color. |
+| **Code** | The `VFX.emit` line for the selected Workspace object. Copy selects it; the second button installs or updates VFXRuntime. |
+
+Enter applies any field; Ctrl+Z undoes.
 
 **Try a timed effect.** Select a disabled ParticleEmitter with Rate 30. Set Delay to 0.2 and Duration to 0.5, click Apply timing, then Emit. The emitter waits 0.2 seconds and runs for half a second. Existing particles can remain visible for their lifetime. Set Duration to 0 and Burst count to 12 for a single burst. Keep the source disabled when you only want the timed effect. Already enabled effects continue playing.
 
 - **EmitCount** accepts 1–100 whole particles per burst. **EmitDelay** and **EmitDuration** are seconds from 0 to 30. Duration above zero uses Rate for particles. Zero duration produces no flash for beams, trails and lights. The default flash without an attribute is 0.25 seconds.
 - Apply timing replaces existing attributes of the same names. Check for other tools using these names. Studio Undo reverses property and attribute edits. Reset in Resize and Retime resets the input factor only.
 - The floating Emit preview accepts up to 200 effects and 1,000 estimated particles. It uses temporary, non-archivable copies. Keep previews stopped while editing the scene with other tools.
-- Install **VFXRuntime 0.7** to use per-effect timing in game. If ReplicatedStorage already contains an older VFXRuntime, back it up and rename it before installing the new one. Review any custom code before switching. Existing modules are never overwritten.
+- Install **VFXRuntime 0.8** to use per-effect timing in game. If ReplicatedStorage already contains an older VFXRuntime, the button reads **Upgrade module**: it renames the old copy (for example `VFXRuntime_0.7.0_backup`) and installs the new one in one Undo step. Two objects with the same name, or a non-module named VFXRuntime, are reported and left alone.
 - The separate Emit Code window uses the module. In Playback → Emit Code, the legacy Standalone snippet uses its own timing, not these attributes. Module options supply defaults for count and flash. A call-wide delay adds to each EmitDelay.
 
 
@@ -87,8 +97,8 @@ The first line loads Rock. Call the second line again from your ability. For exa
 
 1. Put a Part named `Impact` in Workspace. Add a ParticleEmitter and switch **Enabled** off so it only fires on demand.
 2. Select Impact. In **Playback → Emit Code**, click **Preview particles** for an immediate burst. Preview skips delay and flashes.
-3. In the place where you want the effect, click **Install module** once. It copies the bundled ModuleScript into ReplicatedStorage. An existing object with the same name is never overwritten. Studio Undo removes a new installation.
-4. Click **Generate Luau → Select code**, then press **Ctrl+C** or **Cmd+C**. Paste both lines into a LocalScript under StarterPlayer → StarterPlayerScripts and run Play.
+3. In the place where you want the effect, click **Install module** once. It copies the bundled ModuleScript into ReplicatedStorage. An older copy is renamed, never overwritten. Studio Undo removes a new installation.
+4. The code appears as soon as you select the effect. Click **Select code**, then press **Ctrl+C** or **Cmd+C**. Paste both lines into a LocalScript under StarterPlayer → StarterPlayerScripts and run Play.
 
 ```lua
 local VFX = require(game.ReplicatedStorage:WaitForChild("VFXRuntime"))
@@ -99,7 +109,20 @@ Think of `require` as importing a library in JavaScript. The second line calls a
 
 ```lua
 VFX.emit({"Effects", "Impact"}, {count = 20, delay = 0.1, flash = 0.4})
+VFX.emit("Effects/Impact")   -- same path, shorter
+VFX.stop("Effects/Impact")   -- cancel timing that has not fired yet
 ```
+
+**Reusable effects.** Keep a template in ReplicatedStorage (a Model, a Part, or a Folder of emitters and lights) and spawn a fresh copy each time. Parts are anchored and non-colliding. A Folder gets an invisible host part, and loose emitters, lights and attachments move onto it so they render; use a Model when the template has its own parts. The copy is removed after its longest delay, duration and particle lifetime, plus half a second.
+
+```lua
+local VFX = require(game.ReplicatedStorage:WaitForChild("VFXRuntime"))
+local hit = game.ReplicatedStorage.Effects.Hit
+VFX.spawn(hit, game.Players.LocalPlayer.Character)  -- at the character
+VFX.spawn(hit, Vector3.new(0, 5, 0), {count = 20})   -- at a position
+```
+
+Options for `spawn`: `count`, `delay`, `flash` (same as emit), `parent` (default Workspace), `lifetime` (seconds before cleanup) and `keep = true` to skip cleanup.
 
 - **Burst** sets particles per emitter (1–100). **Delay** waits 0–30 seconds. **Flash** temporarily enables disabled beams, trails and lights for 0.01–10 seconds. Already enabled lights stay on. The module extends overlapping flashes to the latest call.
 - The local example runs for the player executing it. It does not replicate to all players. Generation accepts up to 200 effects and 1,000 particles per burst. The runtime waits up to 10 seconds per missing path segment.

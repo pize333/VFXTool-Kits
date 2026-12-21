@@ -1,10 +1,10 @@
 # VFXToolKits em cinco minutos
 
-1. Baixe o [plugin 0.7.0](https://github.com/pize333/VFXTool-Kits/releases/download/v0.7.0/VFXToolKits-0.7.0.rbxmx). Em uma place de teste, insira o modelo no ServerStorage e salve o Script externo como plugin local. Mantenha os dois módulos Rock e VFXRuntime dentro dele.
+1. Baixe o [plugin 0.8.0](https://github.com/pize333/VFXTool-Kits/releases). Em uma place de teste, insira o modelo no ServerStorage e salve o Script externo como plugin local. Mantenha os dois módulos Rock e VFXRuntime dentro dele.
 2. Abra o plugin e clique em **? Help → Português**. A ajuda acompanha a aba aberta.
 3. Crie uma Part chamada Impact no Workspace. Coloque um ParticleEmitter dentro dela e desligue Enabled. Selecione Impact.
 4. Em **Playback → Emit Code**, clique em **Preview particles**. Para usar no jogo, clique em **Install module** uma vez nessa place. Isso adiciona o módulo ao ReplicatedStorage.
-5. Clique em **Generate Luau → Select code** e copie com Ctrl+C. Cole em um LocalScript dentro de StarterPlayer → StarterPlayerScripts. Clique em Play.
+5. O código aparece assim que você seleciona o efeito. Clique em **Select code** e copie com Ctrl+C. Cole em um LocalScript dentro de StarterPlayer → StarterPlayerScripts. Clique em Play.
 
 ```lua
 local VFX = require(game.ReplicatedStorage:WaitForChild("VFXRuntime"))
@@ -15,14 +15,30 @@ A primeira linha carrega a biblioteca, como um import em JavaScript. A segunda d
 
 **Burst** controla a quantidade por emissor. **Delay** é a espera em segundos. **Flash** controla por quanto tempo luzes, feixes e rastros desligados ficam ativos. Se preferir trabalhar sem módulo, troque Mode para Standalone e gere novamente.
 
-## Usar as janelas flutuantes
+## Novidades da 0.8
 
-Clique em **Windows** no topo do plugin. Abra **Properties**, **Emit** e **Emit Code**. Arraste pela barra de título para posicionar as janelas.
+- **Efeito reutilizável.** Guarde um modelo de efeito em ReplicatedStorage e crie uma cópia onde quiser. A cópia toca e se apaga sozinha quando a última partícula some.
 
-1. Selecione um ParticleEmitter com Rate 30. Clique em **Disable** para interromper a emissão automática. Enable e Disable alteram a cena na hora.
-2. Em Properties, use Delay 0.2 e Duration 0.5. Clique em **Apply timing** e depois em **Emit**. A emissão espera 0,2 segundo e funciona por meio segundo. As partículas já lançadas duram até o fim de Lifetime.
-3. Para uma rajada, use Duration 0 e Burst count 12. Para encerrar a prévia, use **Stop**. Para remover os atributos EmitCount, EmitDelay e EmitDuration, use **Clear timing**. Ctrl+Z desfaz as alterações.
-4. Em Emit Code, escolha **Module setup** e instale o VFXRuntime 0.7. Se já existir uma versão anterior em ReplicatedStorage, faça backup e renomeie antes. O plugin nunca substitui um módulo existente. Use **Select all** e Ctrl+C. Cole em um LocalScript em StarterPlayerScripts.
+```lua
+local VFX = require(game.ReplicatedStorage:WaitForChild("VFXRuntime"))
+VFX.spawn(game.ReplicatedStorage.Effects.Hit, game.Players.LocalPlayer.Character)
+```
+
+- `VFX.emit("Effects/Impact")` aceita caminho curto. `VFX.stop("Effects/Impact")` cancela o que ainda não disparou.
+- **Atualizar sem medo.** Se já existir um VFXRuntime antigo, o botão vira **Upgrade module**. A cópia antiga fica renomeada (por exemplo `VFXRuntime_0.7.0_backup`) e Ctrl+Z desfaz tudo.
+- **Ver antes de mudar.** Em Edit, deixe Value vazio para ver o valor atual. **Use current** copia esse valor e **Enter** aplica. Em Style, **From selection** e **Load curve** leem o gradiente e a curva do efeito selecionado.
+- **Atalhos.** Na barra do plugin há **Emit FX** e **Stop FX**. Para criar teclas, abra File → Advanced → Customize Shortcuts e busque VFXToolKits.
+- O plugin ficou mais leve em places grandes: as atualizações acontecem uma vez por quadro e só para as ferramentas abertas.
+
+## Ferramentas dentro do viewport
+
+Tudo abre **por cima da cena 3D**, como um HUD. O botão **VFXToolKits** da barra de plugins mostra o painel (à direita) e a **barra rápida** (embaixo, no centro). As janelas só têm campos e botões; um erro aparece como um aviso vermelho curto em cima da janela.
+
+Na barra, **Emit** e **Stop** tocam a seleção. **Timing**, **Resize**, **Retime**, **Color** e **Code** abrem as ferramentas e **Panel** mostra ou esconde o painel. Arraste cada janela pela barra de título; a posição fica salva. **×** fecha uma janela e **Close** fecha todas. Enter aplica o campo.
+
+1. Selecione um ParticleEmitter (ou a Part que o contém).
+2. Em **Timing**, use Delay 0.2 e Duration 0.5, clique em **Apply** e depois em **Emit**. Duration 0 com Count 12 faz uma rajada. **Stop** encerra a prévia e **Clear** remove os atributos. Ctrl+Z desfaz.
+3. Em **Code**, o segundo botão instala ou atualiza o VFXRuntime 0.8 (a versão antiga é renomeada e mantida). **Copy** seleciona a linha; use Ctrl+C e cole em um LocalScript em StarterPlayerScripts.
 
 **Resize** muda tamanho, largura ou alcance. **Retime** multiplica Lifetime, Delay e Duration. **Reset** volta o multiplicador para 1. Para reverter uma alteração aplicada, use Ctrl+Z. **Color** aceita RGB ou hexadecimal e substitui gradientes por uma cor única.
 

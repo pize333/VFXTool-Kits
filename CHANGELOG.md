@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.0 — Quality of Life
+
+- VFXRuntime 0.8: `VFX.spawn(template, where, options)` clones, places, plays and cleans up an effect at a position, part, attachment or character. `VFX.stop(target)` cancels pending timing. `VFX.emit` also accepts `"Folder/Effect"` paths. Existing `emit` calls behave as before.
+- Install module and Install Rock upgrade older copies by renaming them to `<Name>_<version>_backup` in the same Undo step. Module versions live in one table.
+- Edit shows the current or mixed value when Value is empty, adds **Use current**, and applies on Enter.
+- Style reads the selected effect: **From selection** for the three gradient stops and **Load curve** for Size, WidthScale or Transparency.
+- Selection and Undo updates are coalesced to once per frame, skip hidden tools and share one descendant scan, capped once the 500-effect limit is certain. The curve plot redraws once per frame.
+- Toolbar **Emit FX** and **Stop FX** buttons and three rebindable plugin actions (Emit selected, Stop preview, Toggle panel).
+- Emit Code regenerates with the selection while its tab is open. The dock remembers the last tool.
+- Cleaner UI: the groups sit in one segmented track, the active tool shows an accent underline (a left bar in the wide side rail), buttons brighten on hover, and text uses Builder Sans with a Source Sans fallback.
+- **Tools inside the viewport.** The main panel, a quick bar and every tool window are drawn over the 3D scene (one ScreenGui each in CoreGui, Edit only), draggable by their title bars, kept on screen and remembered. A running playtest falls back to dock widgets.
+- The quick bar (Emit, Stop, Timing, Resize, Retime, Color, Code, Panel, Close) is one row of buttons and replaces the Windows launcher and the separate Emit window.
+- Bare tool windows: no explanatory text, short button names (Apply, Clear, Copy), warnings as a red pill above the window for four seconds. Seventeen hint lines were removed from the main panel.
+- Enter applies in Timing, Resize, Retime and Color. From selection and Load curve also read the first effect inside a selected part or model.
+
 ## 0.7.0 — Floating windows
 
 - Independent Emit, Properties, Emit Code, Resize, Retime and Color windows with theme support.

@@ -1,9 +1,14 @@
--- VFXToolKits 0.7.0 | PizeVFX | MIT
+-- VFXToolKits 0.8.0 | PizeVFX | MIT
 assert(plugin, "VFXToolKits must run as a Roblox Studio plugin")
 
 local Selection = game:GetService("Selection")
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local HttpService = game:GetService("HttpService")
+-- Bundled module versions. Older copies are renamed and kept on upgrade.
+local versions = {VFXRuntime="0.8.0", Rock="0.6.0"}
+local versionAttr = {VFXRuntime="VFXToolKitsVersion", Rock="VFXToolKitsRock"}
+-- Coalesce bursts of Studio events into one update per frame. Tests run it inline.
+local defer = (task and task.defer) or function(fn) fn() end
 
 local toolbar = plugin:CreateToolbar("VFXToolKits")
 local toolbarButton = toolbar:CreateButton(
@@ -13,22 +18,53 @@ local toolbarButton = toolbar:CreateButton(
     "VFXToolKits"
 )
 toolbarButton.ClickableWhenViewportHidden = true
-
-local widgetInfo = DockWidgetPluginGuiInfo.new(
-    Enum.InitialDockState.Right,
-    false,
-    false,
-    390,
-    620,
-    320,
-    420
+local emitButton = toolbar:CreateButton(
+    "Emit FX",
+    "Preview the selected effects with their timing (copies are cleaned up)",
+    "",
+    "Emit FX"
+)
+local stopButton = toolbar:CreateButton(
+    "Stop FX",
+    "Stop and clear every VFXToolKits preview",
+    "",
+    "Stop FX"
 )
 
-local widget = plugin:CreateDockWidgetPluginGuiAsync(
-    "VFXToolKits.Main",
-    widgetInfo
-)
-widget.Title = "VFXToolKits"
+-- The tools live inside the 3D viewport (a ScreenGui per window in CoreGui), so they sit
+-- over the scene like a HUD. Each window is its own ScreenGui, so .Enabled opens or hides it.
+-- Outside Edit (for example a Play client) the old dock widgets are used instead.
+local overlay = {}
+pcall(function()
+    if game:GetService("RunService"):IsEdit() then overlay.core = game:GetService("CoreGui") end
+end)
+function overlay.gui(id)
+    local name = "VFXToolKits." .. id
+    local old = overlay.core:FindFirstChild(name)
+    if old then old:Destroy() end
+    local gui = Instance.new("ScreenGui")
+    gui.Name = name
+    gui.Archivable = false
+    gui.IgnoreGuiInset = true
+    gui.ResetOnSpawn = false
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    gui.DisplayOrder = 20
+    gui.Enabled = false
+    gui.Parent = overlay.core
+    table.insert(overlay, gui)
+    return gui
+end
+
+local widget
+if overlay.core then
+    widget = overlay.gui("Main")
+else
+    widget = plugin:CreateDockWidgetPluginGuiAsync(
+        "VFXToolKits.Main",
+        DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, false, 390, 620, 320, 420)
+    )
+    widget.Title = "VFXToolKits"
+end
 
 local function finite(n)
     return n and math.abs(n) < math.huge
@@ -215,6 +251,44 @@ local function parseValue(valueType, input, currentValue)
     end
 
     return nil, "This property type is not supported by the text editor: " .. valueType .. "."
+end
+
+-- Inverse of parseValue: turns a live value into text the editors accept.
+local function formatValue(v)
+    local kind = typeof(v)
+    local function num(n) return ("%.6g"):format(n) end
+    local function hex(c)
+        local function byte(x) return math.max(0,math.min(255,math.floor(x*255+0.5))) end
+        return ("#%02X%02X%02X"):format(byte(c.R),byte(c.G),byte(c.B))
+    end
+    if kind == "number" then return num(v) end
+    if kind == "boolean" or kind == "string" then return tostring(v) end
+    if kind == "Color3" then return hex(v) end
+    if kind == "EnumItem" then return v.Name end
+    if kind == "BrickColor" then return v.Name end
+    if kind == "NumberRange" then
+        return v.Min == v.Max and num(v.Min) or num(v.Min)..", "..num(v.Max)
+    end
+    if kind == "Vector2" then return num(v.X)..", "..num(v.Y) end
+    if kind == "Vector3" then return num(v.X)..", "..num(v.Y)..", "..num(v.Z) end
+    if kind == "UDim" then return num(v.Scale)..", "..num(v.Offset) end
+    if kind == "UDim2" then
+        return num(v.X.Scale)..", "..num(v.X.Offset)..", "..num(v.Y.Scale)..", "..num(v.Y.Offset)
+    end
+    if kind == "NumberSequence" or kind == "ColorSequence" then
+        local parts = {}
+        for _, k in ipairs(v.Keypoints) do
+            local body
+            if kind == "ColorSequence" then body = hex(k.Value)
+            else
+                body = num(k.Value)
+                if (k.Envelope or 0) > 0 then body = body.."~"..num(k.Envelope) end
+            end
+            table.insert(parts, num(k.Time)..":"..body)
+        end
+        return table.concat(parts, " ")
+    end
+    return nil
 end
 
 local recipes = {
@@ -438,6 +512,19 @@ local function panel(parent,x,y,w,h)
     frameStyle(card,12)
     return card
 end
+-- Builder Sans is Studio's current UI face. Older builds fall back to Source Sans.
+local face
+do
+    local uiFont,uiBold
+    pcall(function()
+        uiFont=Font.new("rbxasset://fonts/families/BuilderSans.json")
+        uiBold=Font.new("rbxasset://fonts/families/BuilderSans.json",Enum.FontWeight.Bold)
+    end)
+    face=function(obj,bold)
+        if uiFont then obj.FontFace=bold and uiBold or uiFont
+        else obj.Font=bold and Enum.Font.SourceSansBold or Enum.Font.SourceSans end
+    end
+end
 local function text(obj,str,size,color,bold,align)
     obj.Text=str
     local role=function() return ink end
@@ -446,7 +533,7 @@ local function text(obj,str,size,color,bold,align)
     elseif color==amber then role=function() return amber end end
     bind(obj,"TextColor3",role)
     obj.TextSize=size or 14
-    obj.Font=bold and Enum.Font.SourceSansBold or Enum.Font.SourceSans
+    face(obj,bold)
     obj.TextXAlignment=align or Enum.TextXAlignment.Left
     obj.TextTruncate=Enum.TextTruncate.AtEnd
     return obj
@@ -479,12 +566,17 @@ local function button(parent,str,y,fn,x,w,scale,fraction,fill,color)
             warn("VFXToolKits: "..tostring(err))
         end
     end)
+    -- Hover brightens the outline so every control reads as clickable.
+    if b.MouseEnter then
+        b.MouseEnter:Connect(function() b.UIStroke.Transparency=0 end)
+        b.MouseLeave:Connect(function() b.UIStroke.Transparency=0.36 end)
+    end
     return b
 end
 local function field(parent,hint,y)
     local box=control(parent,"TextBox","",16,y,-32,0,1,bg,ink)
     box.TextXAlignment=Enum.TextXAlignment.Left
-    box.Font=Enum.Font.SourceSans
+    face(box,false)
     box.ClearTextOnFocus=false
     box.PlaceholderText=hint
     bind(box,"PlaceholderColor3",function() return muted end)
@@ -496,7 +588,151 @@ local function field(parent,hint,y)
     box.FocusLost:Connect(function() box.UIStroke.Color=line end)
     return box
 end
-local root=node(widget,"Frame",0,0,0,0,bg,0,1)
+-- Window frame for the viewport overlay: drag by the title bar (or anywhere on a bare bar),
+-- × hides it, and the position is clamped to the viewport and remembered per window.
+do
+    local UIS
+    pcall(function() UIS=game:GetService("UserInputService") end)
+    local stack=20
+    local function viewport()
+        local ok,v=pcall(function() return workspace.CurrentCamera.ViewportSize end)
+        if ok and v and v.X>0 then return v end
+        return {X=1280,Y=720}
+    end
+    overlay.viewport=viewport
+    local spots={
+        Main=function(vp,w) return vp.X-w-12,12 end,
+        Windows=function(vp,w,h) return math.floor((vp.X-w)/2),vp.Y-h-12 end,
+        Properties=function() return 12,12 end,
+        Resize=function() return 274,12 end,
+        Retime=function() return 534,12 end,
+        Color=function(_,_,h) return 12,math.max(12,viewport().Y-h-12) end,
+        -- Above the quick bar (46 px + margins), so the two never overlap.
+        ["Emit Code"]=function(vp,_,h) return 274,vp.Y-h-70 end,
+        Guide=function(vp,w,h) return math.floor((vp.X-w)/2),math.floor((vp.Y-h)/2) end,
+    }
+    local placers={}
+    function overlay.window(gui,id,title,width,height,bare)
+        local top=bare and 0 or 28
+        -- A function height follows the viewport (the main panel fills it top to bottom).
+        local fit=type(height)=="function" and height
+        if fit then height=fit(viewport()) end
+        local frame=node(gui,"Frame",0,0,width,height+top,bg)
+        frame.Name="Window"
+        frame.Active=true
+        frameStyle(frame,10)
+        local px,py=0,0
+        local key="VFXToolKits.Win."..id
+        local function place(x,y)
+            local vp=viewport()
+            px=math.floor(math.max(0,math.min(x,vp.X-width)))
+            py=math.floor(math.max(0,math.min(y,vp.Y-height-top)))
+            frame.Position=UDim2.fromOffset(px,py)
+        end
+        local saved
+        pcall(function() saved=plugin:GetSetting(key) end)
+        local custom=type(saved)=="table" and tonumber(saved[1]) and tonumber(saved[2])
+        -- Until the user drags a window it follows its default corner, recomputed on open,
+        -- because Studio's viewport is still settling while plugins load.
+        local function settle()
+            if fit then
+                height=fit(viewport())
+                frame.Size=UDim2.fromOffset(width,height+top)
+            end
+            if custom then place(px,py)
+            else place((spots[id] or spots.Guide)(viewport(),width,height+top)) end
+        end
+        if custom then place(saved[1],saved[2]) else settle() end
+        placers[id]=settle
+        gui:GetPropertyChangedSignal("Enabled"):Connect(function() if gui.Enabled then settle() end end)
+        local function front()
+            stack=stack+1
+            gui.DisplayOrder=stack
+        end
+        local handle=frame
+        if not bare then
+            handle=node(frame,"TextButton",0,0,0,top,nil,0,1)
+            handle.Text=""
+            handle.AutoButtonColor=false
+            local caption=text(node(handle,"TextLabel",12,0,-48,top,nil,0,1),title,14,muted,true)
+            caption.Active=false
+            local close=node(frame,"TextButton",-30,2,26,24,nil,1,0)
+            text(close,"×",20,muted,true,Enum.TextXAlignment.Center)
+            close.Activated:Connect(function() gui.Enabled=false end)
+            local rule=node(frame,"Frame",0,top-1,0,1,surface,0,1)
+            bind(rule,"BackgroundColor3",function() return line end)
+        end
+        local dragging,sx,sy,ox,oy=false,0,0,0,0
+        local function begin(input)
+            front()
+            if input.UserInputType==Enum.UserInputType.MouseButton1 then
+                dragging=true
+                sx,sy,ox,oy=input.Position.X,input.Position.Y,px,py
+            end
+        end
+        local function moved(input)
+            if dragging and input.UserInputType==Enum.UserInputType.MouseMovement then
+                place(ox+input.Position.X-sx,oy+input.Position.Y-sy)
+            end
+        end
+        local function ended(input)
+            if dragging and input.UserInputType==Enum.UserInputType.MouseButton1 then
+                dragging=false
+                custom=true
+                pcall(function() plugin:SetSetting(key,{px,py}) end)
+            end
+        end
+        handle.InputBegan:Connect(begin)
+        handle.InputChanged:Connect(moved)
+        handle.InputEnded:Connect(ended)
+        if UIS then
+            UIS.InputChanged:Connect(moved)
+            UIS.InputEnded:Connect(ended)
+        end
+        local body=node(frame,"Frame",0,top,0,0,nil,0,1)
+        body.Size=UDim2.new(1,0,1,-top)
+        body.ClipsDescendants=true
+        -- Problems show as a short red pill just above the window for a few seconds.
+        local pill=node(gui,"TextLabel",0,0,width,24,rgb(123,42,49))
+        round(pill,8)
+        text(pill,"",13,ink,true,Enum.TextXAlignment.Center)
+        pill.TextColor3=white
+        pill.Visible=false
+        local serial=0
+        local function hint(msg)
+            serial=serial+1
+            local id=serial
+            pill.Visible=msg~=""
+            if msg=="" then return end
+            pill.Text=msg
+            pill.Position=UDim2.fromOffset(px,py>=30 and py-28 or py+height+top+4)
+            task.delay(4,function() if serial==id then pill.Visible=false end end)
+        end
+        return body,hint
+    end
+    -- Keep every window on screen when the viewport is resized.
+    pcall(function()
+        local link
+        local function follow()
+            if link then link:Disconnect() end
+            link=workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+                for _,fn in pairs(placers) do fn() end
+            end)
+            for _,fn in pairs(placers) do fn() end
+        end
+        follow()
+        workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(follow)
+    end)
+end
+local root
+if overlay.core then
+    -- The panel header already shows the name, so its title bar is a plain drag strip.
+    -- Its height fills the viewport above the quick bar, recomputed whenever it opens.
+    local function fit(vp) return math.max(380,math.min(720,vp.Y-52)) end
+    root=node(overlay.window(widget,"Main","",372,fit),"Frame",0,0,0,0,bg,0,1)
+else
+    root=node(widget,"Frame",0,0,0,0,bg,0,1)
+end
 root.Size=UDim2.fromScale(1,1)
 for i,h in ipairs({12,24,18,9}) do
     round(node(root,"Frame",16+(i-1)*6,24-h/2,4,h,mint),2)
@@ -515,7 +751,7 @@ round(toast,10,true)
 toast.ZIndex=50
 toast.Visible=false
 toast.TextSize=15
-toast.Font=Enum.Font.SourceSansBold
+face(toast,true)
 toast.TextColor3=white
 toast.TextWrapped=true
 toast.Activated:Connect(function() toast.Visible=false end)
@@ -534,7 +770,7 @@ report=function(message,warning)
         end)
     end
 end
-local pages,tabs={},{}
+local pages,tabs,indicators={},{},{}
 local sections={
     {{4,241},{250,157}},{{4,399},{409,143}},{{4,147}},
     {{4,286},{303,120},{430,122},{565,204}},
@@ -542,7 +778,7 @@ local sections={
     {{4,221},{233,373}},{{4,230},{242,303}},{{4,144},{156,385},{549,105}},
     {{4,109},{121,332},{460,197},{665,140}},
 }
-local refreshRock,updateRockColors
+local refreshRock,updateRockColors,autoCode
 local groups={{"Create",1,5,6},{"Playback",2,4,7,10},{"Tools",3,8,9}}
 local nav,belongs,position,last={},{},{},{}
 for g,group in ipairs(groups) do
@@ -557,19 +793,25 @@ local function layout()
         local count=#groups[belongs[i]]-1
         tab.Position=wide and UDim2.fromOffset(8,107+col*38) or UDim2.new(col/count,8-col*(12/count),0,98)
         tab.Size=wide and UDim2.fromOffset(92,33) or UDim2.new(1/count,-4-24/count,0,31)
+        -- Accent bar: left edge in the side rail, underline in the top row.
+        indicators[i].Position=wide and UDim2.new(0,0,0.2,0) or UDim2.new(0.2,0,1,-3)
+        indicators[i].Size=wide and UDim2.new(0,3,0.6,0) or UDim2.new(0.6,0,0,3)
         page.Position=wide and UDim2.fromOffset(104,98) or UDim2.fromOffset(0,134)
         page.Size=wide and UDim2.new(1,-104,1,-142) or UDim2.new(1,0,1,-178)
     end
 end
 local active=1
+local tabKey="VFXToolKits.LastTab"
 local function show(index)
+    if active~=index then pcall(function() plugin:SetSetting(tabKey,index) end) end
     active=index
     if index==10 and refreshRock then refreshRock() end
     local group=belongs[index]
+    if index==7 and autoCode then defer(autoCode) end
     last[group]=index
     for i,b in ipairs(nav) do
         b.BackgroundColor3=i==group and mint or surface
-        b.BackgroundTransparency=i==group and 0 or 0.2
+        b.BackgroundTransparency=i==group and 0 or 1
         b.TextColor3=i==group and contrast or muted
         b.UIStroke.Enabled=false
     end
@@ -577,18 +819,27 @@ local function show(index)
         local on=i==index
         tabs[i].Visible=belongs[i]==group
         page.Visible=on
-        tabs[i].TextColor3=on and mint or muted
-        tabs[i].BackgroundColor3=on and buttonFill or bg
-        tabs[i].BackgroundTransparency=on and 0 or 0.35
-        tabs[i].UIStroke.Enabled=on
+        tabs[i].TextColor3=on and ink or muted
+        tabs[i].BackgroundColor3=buttonFill
+        tabs[i].BackgroundTransparency=on and 0.45 or 1
+        tabs[i].UIStroke.Enabled=false
+        indicators[i].Visible=on
     end
 end
+-- Groups sit in one segmented track; the active segment is filled with the accent.
+do
+    local track=node(root,"Frame",8,58,-16,38,surface,0,1)
+    bind(track,"BackgroundColor3",function() return surface end)
+    frameStyle(track,10)
+end
 for i,group in ipairs(groups) do
-    nav[i]=button(root,group[1],61,function() show(last[i]) end,8-(i-1)*4,-12,(i-1)/3,1/3)
+    nav[i]=button(root,group[1],61,function() show(last[i]) end,13-(i-1)*22/3,-22/3-4,(i-1)/3,1/3)
 end
 for i,name in ipairs({"Edit","VFX","Presets","Tune","Style","Lab","Emit Code","Optimize","Theme","Rocks"}) do
     tabs[i]=button(root,name,77,function() show(i) end)
     tabs[i].TextSize=14
+    indicators[i]=node(tabs[i],"Frame",0,0,0,0,mint,0,0)
+    round(indicators[i],2)
     local page=node(root,"ScrollingFrame",0,117,0,0,bg,0,1)
     page.BackgroundTransparency=1
     for _,bounds in ipairs(sections[i]) do panel(page,7,bounds[1],-14,bounds[2]) end
@@ -623,11 +874,45 @@ local function refresh()
         end
     end
     preview.Text = ("%d pending   ·   %d unchanged   ·   %d skipped"):format(#changes,same,#objects-same-#changes)
-    hint.Text = err or "Studio checks write permissions on apply."
+    if trim(value.Text) == "" then
+        local current, mixed = nil, false
+        local key = trim(property.Text)
+        for i, obj in ipairs(objects) do
+            if i > 200 then break end
+            local ok, v = pcall(function() return obj[key] end)
+            if ok and v ~= nil then
+                if current == nil then current = v elseif current ~= v then mixed = true break end
+            end
+        end
+        local shown = current ~= nil and formatValue(current)
+        if shown then
+            hint.Text = (mixed and "Mixed   ·   first: " or "Current   ·   ")..shown
+            hint.TextColor3 = muted
+            return
+        end
+    end
+    hint.Text = err or "Press Enter in Value to apply.   Undo reverts."
     hint.TextColor3 = err and amber or muted
 end
 
-button(edit,"Apply changes",204,function()
+local function readCurrent()
+    local key = trim(property.Text)
+    for _, obj in ipairs(Selection:Get()) do
+        local ok, v = pcall(function() return obj[key] end)
+        local shown = ok and v ~= nil and formatValue(v)
+        if shown then return shown end
+    end
+end
+local useCurrent = button(edit,"Use current",81,function()
+    local shown = readCurrent()
+    if not shown then return report("Select an object that has this property.",true) end
+    value.Text = shown
+    report("Current value loaded. Edit it, then apply.")
+end,-120,104,1,0)
+useCurrent.Size = UDim2.new(0,104,0,22)
+useCurrent.TextSize = 13
+
+local function applyEdit()
     local objects = Selection:Get()
     local key = trim(property.Text)
     local edits, err = plan(objects,key,value.Text)
@@ -635,7 +920,14 @@ button(edit,"Apply changes",204,function()
     if #edits == 0 and err then return report(err,true) end
     report(commit(edits,"Edit "..key))
     refresh()
-end,16,-32,0,1,mint,bg)
+end
+button(edit,"Apply changes",204,applyEdit,16,-32,0,1,mint,bg)
+value.FocusLost:Connect(function(enterPressed)
+    if enterPressed then
+        local ok, err = pcall(applyEdit)
+        if not ok then report("Action failed. Check Output for details.",true) warn("VFXToolKits: "..tostring(err)) end
+    end
+end)
 label(edit,"Quick picks",254,ink,true,17)
 for i, pick in ipairs({{"Transparency","0.35"},{"Material","Neon"},{"Color","#65E4BD"},{"LightEmission","0.7"},{"Lifetime","0.3, 0.6"},{"Rate","24"}}) do
     local col = (i-1)%2
@@ -648,7 +940,6 @@ property:GetPropertyChangedSignal("Text"):Connect(refresh)
 value:GetPropertyChangedSignal("Text"):Connect(refresh)
 
 label(vfx,"Quick setup",13,ink,true,18)
-label(vfx,"Applies immediately. Keeps textures and colors.",37,muted)
 local notes = {
     "Rate 0   /   Speed 10–18   /   Lifetime 0.35–0.7 s",
     "Rate 18   /   Speed 0.2–1.2   /   Locked to part",
@@ -797,7 +1088,6 @@ for i, key in ipairs({"Size","Speed","Lifetime"}) do
     button(tune,"× 0.8",y,function() scale(key,0.8) end,-164,70,1,0)
     button(tune,"× 1.25",y,function() scale(key,1.25) end,-86,70,1,0)
 end
-label(tune,"Keeps size curves and range variation.",260,muted)
 
 label(tune,"Burst preview",312,ink,true,18)
 local amount = field(tune,"Burst count",339)
@@ -816,7 +1106,6 @@ for i,key in ipairs({"Size","Speed","Lifetime"}) do
 end
 
 label(tune,"Particle budget",575,ink,true,18)
-label(tune,"Enabled emitters only · excludes bursts",600,muted)
 local budget=field(tune,"Total particles per second",630)
 budget.Text="120"
 local flow=label(tune,"Scan to estimate steady emission.",714,mint,true)
@@ -922,6 +1211,52 @@ end
 for _, box in ipairs(stops) do box:GetPropertyChangedSignal("Text"):Connect(paint) end
 loadColors(palettes[1])
 columns(style,palettes,108,3,loadColors)
+-- Read the live sequence back so existing effects can be tweaked, not retyped.
+local function selectionValue(keys)
+    local function read(obj)
+        for _, key in ipairs(keys) do
+            local ok, v = pcall(function() return obj[key] end)
+            if ok and v ~= nil and (typeof(v) == "NumberSequence" or typeof(v) == "ColorSequence") then
+                return v, key
+            end
+        end
+    end
+    local selected = Selection:Get()
+    for _, obj in ipairs(selected) do
+        local v, key = read(obj)
+        if v then return v, key end
+    end
+    -- A selected part or model: use the first effect inside it.
+    for _, obj in ipairs(selected) do
+        local ok, list = pcall(function() return obj:GetDescendants() end)
+        if ok then
+            for i, child in ipairs(list) do
+                if i > 300 then break end
+                local v, key = read(child)
+                if v then return v, key end
+            end
+        end
+    end
+end
+local function sampleColor(seq, t)
+    local points = seq.Keypoints
+    for i = 1, #points - 1 do
+        local a, b = points[i], points[i+1]
+        if t <= b.Time then
+            local f = (b.Time > a.Time) and (t - a.Time)/(b.Time - a.Time) or 0
+            return a.Value:Lerp(b.Value, f)
+        end
+    end
+    return points[#points].Value
+end
+local fromColor = button(style,"From selection",10,function()
+    local seq = selectionValue({"Color"})
+    if not seq then return report("Select an emitter, beam or trail with a Color gradient.",true) end
+    loadColors({"", formatValue(sampleColor(seq,0)), formatValue(sampleColor(seq,0.5)), formatValue(sampleColor(seq,1))})
+    report("Loaded start, middle and end colors from the selection.")
+end,-132,116,1,0)
+fromColor.Size = UDim2.new(0,116,0,22)
+fromColor.TextSize = 13
 local function review(key, draft)
     property.Text, value.Text = key,draft
     show(1)
@@ -979,8 +1314,25 @@ local function graph()
         px,py=x,y
     end
 end
-plot:GetPropertyChangedSignal("AbsoluteSize"):Connect(graph)
-curve:GetPropertyChangedSignal("Text"):Connect(graph)
+-- Typing and dock resizing fire many events per frame; draw the plot once.
+local graphQueued = false
+local function queueGraph()
+    if graphQueued then return end
+    graphQueued = true
+    defer(function() graphQueued = false graph() end)
+end
+plot:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueGraph)
+curve:GetPropertyChangedSignal("Text"):Connect(queueGraph)
+local fromCurve = button(style,"Load curve",246,function()
+    local seq, key = selectionValue({"Size","WidthScale","Transparency"})
+    if not seq or typeof(seq) ~= "NumberSequence" then
+        return report("Select an emitter or trail to read its curve.",true)
+    end
+    curve.Text = formatValue(seq)
+    report("Loaded "..key.." from the selection. Pick a property to review.")
+end,-132,116,1,0)
+fromCurve.Size = UDim2.new(0,116,0,22)
+fromCurve.TextSize = 13
 local shapes = {
     {"Impact","0:0 0.12:1 0.45:0.4 1:0"},
     {"Pulse","0:0 0.5:1 1:0"},
@@ -1002,9 +1354,7 @@ columns(style,{{"Size"},{"Transparency"},{"WidthScale"}},460,3,function(item)
     end
     review(item[1],curve.Text)
 end)
-label(style,"Choose a property to review the curve in Edit.",498,muted)
 label(style,"Variation   ·   time:value~spread",530,ink,true,16)
-label(style,"Gray band shows the range around each value.",554,muted)
 columns(style,{{"Flicker","0:0 0.2:2~0.8 0.7:1~0.6 1:0"},
     {"Mist","0:0.2 0.6:2~0.6 1:4~1"},{"Reverse"}},584,3,function(item)
     if item[2] then curve.Text=item[2] return end
@@ -1060,7 +1410,6 @@ end,16,-20,0,0.5)
 button(vfx,"Paste motion",486,function()
     paste({"Speed","Lifetime","Drag","Acceleration","SpreadAngle","Rotation","RotSpeed"})
 end,4,-20,0.5,0.5)
-label(vfx,"Keeps textures, rate and enabled state.",524,muted)
 vfx.CanvasSize = UDim2.fromOffset(0,560)
 
 -- Lab only accepts typed effect properties. Never evaluate draft text as code.
@@ -1096,7 +1445,6 @@ do
         {"Ice","Light","Brightness=3\nRange=10\nColor=#88DCFF\nShadows=false"},
     }
     label(page,"Effect recipes",10,ink,true,18)
-    label(page,"Choose a starting point or load a local slot.",34,muted)
     local target=label(page,"",141,mint,true,16)
     local draft=field(page,"Property=value per line",170)
     draft.UIPadding.PaddingTop=UDim.new(0,5)
@@ -1236,7 +1584,6 @@ do
     button(page,"Next change",493,function() display(1) end,4,-20,0.5,0.5)
 
     label(page,"Local recipes",558,ink,true,17)
-    label(page,"Save replaces the chosen slot.",583,muted)
     local slot=1
     local function slotKey() return "VFXToolKits.Recipe"..slot end
     local slotButton
@@ -1306,7 +1653,6 @@ do
         report(ok and "Appearance saved on this device." or "Theme applied for this session only.",not ok)
     end
     label(page,"Workspace themes",13,ink,true,19)
-    label(page,"Choose a palette to apply it immediately.",38,muted)
     columns(page,skins,67,3,function(skin)
         for i,v in ipairs(skins) do
             if v==skin then
@@ -1373,7 +1719,10 @@ local function pathTo(obj)
     end
     if obj==world and #parts>0 then return parts end
 end
+-- Every caller rejects more than 500 effects, so stop scanning once that is certain.
+local targetMemo
 local function targets()
+    if targetMemo then return targetMemo end
     local list,seen={},{}
     local function collect(obj)
         if seen[obj] or activeCopies[obj] then return end
@@ -1384,16 +1733,66 @@ local function targets()
     end
     for _,rootObj in ipairs(Selection:Get()) do
         collect(rootObj)
-        for _,child in ipairs(rootObj:GetDescendants()) do collect(child) end
+        for _,child in ipairs(rootObj:GetDescendants()) do
+            collect(child)
+            if #list>500 then return list end
+        end
     end
     return list
+end
+local function withTargets(fn)
+    targetMemo=nil
+    targetMemo=targets()
+    local ok,err=pcall(fn)
+    targetMemo=nil
+    if not ok then warn("VFXToolKits: "..tostring(err)) end
+end
+
+-- Modules live in ReplicatedStorage. An older copy is renamed (never deleted) on upgrade.
+local storageService=game:GetService("ReplicatedStorage")
+local function moduleState(name)
+    local found
+    for _,child in ipairs(storageService:GetChildren()) do
+        if child.Name==name then
+            if found or not child:IsA("ModuleScript") then return "conflict" end
+            found=child
+        end
+    end
+    if not found then return "missing" end
+    local tag=found:GetAttribute(versionAttr[name])
+    if tag==versions[name] then return "ready",found end
+    -- Only copies this plugin installed carry a version. Anything else is left alone.
+    if type(tag)=="string" then return "outdated",found end
+    return "conflict",found
+end
+local function installModule(name,check)
+    local state,old=moduleState(name)
+    if state=="ready" then return report(name.." "..versions[name].." is already installed.") end
+    if state=="conflict" then
+        return report("ReplicatedStorage."..name.." exists without a VFXToolKits version. Rename it, then install.",true)
+    end
+    local template=script:FindFirstChild(name)
+    if not template or not template:IsA("ModuleScript") or (check and not check(template)) then
+        return report("Use the packaged plugin with its "..name.." child.",true)
+    end
+    local copy=template:Clone()
+    copy:SetAttribute(versionAttr[name],versions[name])
+    -- Parent the new copy first: if only one write succeeds, the old module keeps working.
+    local edits={{copy,"Parent",storageService}}
+    if old then
+        table.insert(edits,{old,"Name",name.."_"..tostring(old:GetAttribute(versionAttr[name])).."_backup"})
+    end
+    local msg,warning=commit(edits,(old and "Upgrade " or "Install ")..name)
+    if not copy.Parent then copy:Destroy() end
+    if warning then return report(msg,true) end
+    report(old and (name.." upgraded to "..versions[name]..". Old copy kept as "..old.Name..".")
+        or (name.." added to ReplicatedStorage. Undo to remove."))
 end
 
 local invalidateCode,updateModuleStatus
 do
     local page=pages[7]
     label(page,"Emit Code",13,ink,true,19)
-    label(page,"Select one Workspace effect or group.",39,muted)
     local inputs={}
     for i,pair in ipairs({{"Burst","12"},{"Delay (s)","0"},{"Flash (s)","0.25"}}) do
         local col=i-1
@@ -1435,43 +1834,25 @@ do
     end
     for _,b in ipairs(inputs) do b:GetPropertyChangedSignal("Text"):Connect(invalidateCode) end
     local moduleMode=true
-    local storage=game:GetService("ReplicatedStorage")
-    local version="0.7.0"
-    local function installed()
-        local existing
-        for _,child in ipairs(storage:GetChildren()) do
-            if child.Name=="VFXRuntime" then
-                if existing or not child:IsA("ModuleScript") or child:GetAttribute("VFXToolKitsVersion")~=version then
-                    return "conflict"
-                end
-                existing=child
-            end
-        end
-        return existing and "ready" or "missing"
-    end
+    local function installed() return (moduleState("VFXRuntime")) end
     local moduleInfo=label(page,"",245,mint,true,15)
+    local installButton
     local function moduleStatus()
-        local state=installed()
-        moduleInfo.Text=state=="ready" and "VFXRuntime   /   Installed" or
-            (state=="conflict" and "Name in use   /   No overwrite" or "VFXRuntime   /   Install once per place")
+        local state,found=moduleState("VFXRuntime")
+        moduleInfo.Text=({
+            ready="VFXRuntime "..versions.VFXRuntime.."   /   Installed",
+            outdated="VFXRuntime "..tostring(found and found:GetAttribute(versionAttr.VFXRuntime) or "old").."   /   Update available",
+            conflict="Name in use   /   No overwrite",
+            missing="VFXRuntime   /   Install once per place",
+        })[state]
+        moduleInfo.TextColor3=(state=="ready" or state=="missing") and mint or amber
+        if installButton then installButton.Text=state=="outdated" and "Upgrade module" or "Install module" end
     end
     updateModuleStatus=moduleStatus
     moduleStatus()
-    button(page,"Install module",278,function()
+    installButton=button(page,"Install module",278,function()
+        installModule("VFXRuntime")
         moduleStatus()
-        local state=installed()
-        if state=="ready" then return report("VFXRuntime is already installed.") end
-        if state=="conflict" then return report("Name in use. Back up and rename the old module before upgrading.",true) end
-        local template=script:FindFirstChild("VFXRuntime")
-        if not template or not template:IsA("ModuleScript") then
-            return report("Use the packaged plugin or add VFXRuntime under the plugin script.",true)
-        end
-        local copy=template:Clone()
-        copy:SetAttribute("VFXToolKitsVersion",version)
-        local msg,warning=commit({{copy,"Parent",storage}},"Install VFXRuntime")
-        if not copy.Parent then copy:Destroy() end
-        moduleStatus()
-        report(not warning and "VFXRuntime added to ReplicatedStorage. Undo to remove." or msg,warning)
     end,16,-20,0,0.5)
     local toggle
     toggle=button(page,"Mode: Module",278,function()
@@ -1481,7 +1862,8 @@ do
         moduleStatus()
         report(moduleMode and "Short code uses VFXRuntime." or "Standalone code needs no module.")
     end,4,-20,0.5,0.5)
-    local function generate(previewOnly)
+    local function generate(previewOnly,quiet)
+        local report=quiet and function() end or report
         invalidateCode()
         local selected=Selection:Get()
         if #selected~=1 then return report("Select one Workspace object.",true) end
@@ -1555,6 +1937,11 @@ play(root)]=]):format(n,d,t))
         output.Text=generated
         report("Generated locally. Select all, then copy.")
     end
+    -- Keep the snippet in sync with the selection while this tab is open.
+    autoCode=function()
+        moduleStatus()
+        if active==7 and widget.Enabled and #Selection:Get()==1 then pcall(generate,false,true) end
+    end
     button(page,"Generate Luau",171,function() generate(false) end,16,-20,0,0.5,mint,bg)
     button(page,"Preview particles",171,function() generate(true) end,4,-20,0.5,0.5)
     label(page,"LocalScript   /   StarterPlayerScripts",321,ink,true,16)
@@ -1565,8 +1952,6 @@ play(root)]=]):format(n,d,t))
         output.SelectionStart=1
         report("Press Ctrl+C or Cmd+C to copy all lines.")
     end)
-    label(page,"Module: install once in ReplicatedStorage.",542,muted)
-    label(page,"Standalone: paste without a module.",567,muted)
     page.CanvasSize=UDim2.fromOffset(0,618)
 end
 
@@ -1661,7 +2046,6 @@ do
     local page=pages[8]
     local mute,reviewed,idx=false,nil,1
     label(page,"VFX optimizer",13,ink,true,19)
-    label(page,"Selection + descendants   /   total particles per s",39,muted)
     local limit=field(page,"Rate budget",68)
     limit.Text="120"
     columns(page,{{"Mobile",60},{"Balanced",120},{"High",240}},110,3,function(p) limit.Text=tostring(p[2]) end)
@@ -1738,27 +2122,19 @@ do
     end,4,-20,0.5,0.5,mint,bg)
     button(page,"Previous",444,function() display(-1) end,16,-20,0,0.5)
     button(page,"Next",444,function() display(1) end,4,-20,0.5,0.5)
-    label(page,"Rate estimate only. Use Undo to restore.",489,muted)
-    label(page,"Disabled effects and bursts are excluded.",512,muted)
     page.CanvasSize=UDim2.fromOffset(0,558)
 end
 
 do
     local page=pages[10]
-    local storage=game:GetService("ReplicatedStorage")
     local names={"Impact","Slam","Meteor","Stomp","Quake","Dash","Charge","Fissure","Cone","Spikes","Eruption","Blast","Detonation","LavaBurst","FrostShatter","Rubble","Smash"}
     local modes={"Small crater ahead","Crater at your feet","Large crater at your feet","Ripple at your feet","Wide shockwave","Short path ahead","Heavy path ahead","Straight fissure","Forward cone","Spikes ahead","Large eruption","Explosion ahead","Heavy explosion","Hot debris","Ice fragments","Face a wall to break the surface","Face a wall for a large impact"}
     local function current()
-        local found
-        for _,child in ipairs(storage:GetChildren()) do
-            if child.Name=="Rock" then
-                if found or not child:IsA("ModuleScript") or child:GetAttribute("VFXToolKitsRock")~="0.6.0" then
-                    return nil,"Name conflict: ReplicatedStorage.Rock"
-                end
-                found=child
-            end
-        end
-        return found
+        local state,found=moduleState("Rock")
+        if state=="ready" then return found end
+        if state=="outdated" then return nil,"Rock update available. Click Install Rock." end
+        if state=="conflict" then return nil,"Name conflict: ReplicatedStorage.Rock" end
+        return nil
     end
     label(page,"Rock effects",13,ink,true,19)
     local state=label(page,"",39,mint,true)
@@ -1769,19 +2145,8 @@ do
     refreshRock=statusRock
     statusRock()
     button(page,"Install Rock",70,function()
-        local obj,err=current()
-        if err then return report(err,true) end
-        if obj then return report("Rock is already installed.") end
-        local template=script:FindFirstChild("Rock")
-        if not template or not template:IsA("ModuleScript") or not template:FindFirstChild("Replicate") then
-            return report("Install the packaged plugin with its Rock child.",true)
-        end
-        local clone=template:Clone()
-        clone:SetAttribute("VFXToolKitsRock","0.6.0")
-        local msg,warning=commit({{clone,"Parent",storage}},"Install Rock")
-        if not clone.Parent then clone:Destroy() end
+        installModule("Rock",function(template) return template:FindFirstChild("Replicate")~=nil end)
         statusRock()
-        report(warning and msg or "Installed Rock. Choose a preset below.",warning)
     end,16,-32,0,1,mint,bg)
     label(page,"Choose a preset",133,ink,true,18)
     local chosen=label(page,"",161,mint,true,15)
@@ -1823,7 +2188,6 @@ do
         report("Copy with Ctrl+C or Cmd+C. Paste in a LocalScript.")
     end)
     label(page,"Optional   /   custom meshes",675,ink,true,17)
-    label(page,"Select the imported RockFragments model.",700,muted)
     button(page,"Use imported stones",733,function()
         local rock,err=current()
         if not rock then return report(err or "Install Rock first.",true) end
@@ -1864,7 +2228,6 @@ do
         if not folder.Parent then folder:Destroy() end
         report(warning and msg or "26 mesh parts added. Original model kept.",warning)
     end)
-    label(page,"Built-in shapes work without the FBX.",775,muted)
     page.CanvasSize=UDim2.fromOffset(0,820)
     updateRockColors=function() pick(selected) end
 end
@@ -1880,13 +2243,13 @@ do
     local ok,v=pcall(function() return plugin:GetSetting("VFXToolKits.HelpLanguage") end)
     if ok and v=="PT" then language=v end
     local help={
-        {"Edit","Change one property","Select objects. Choose a quick pick or enter a property and value.","Try Transparency = 0.35. Check how many objects will change, then click Apply changes.","Editar uma propriedade","Selecione objetos e escolha um atalho ou digite a propriedade e o valor.","Exemplo: Transparency = 0.35. Confira a quantidade e use Apply changes para aplicar."},
+        {"Edit","Change one property","Select objects. Choose a quick pick or enter a property and value.","Leave Value empty to see the current value. Use current copies it for editing. Press Enter or Apply changes. One Undo reverts the batch.","Editar uma propriedade","Selecione objetos e escolha um atalho ou digite a propriedade e o valor.","Com Value vazio aparece o valor atual. Use current copia o valor para editar. Enter ou Apply changes aplica. Um Desfazer reverte tudo."},
         {"VFX","Set up an effect","Select a particle emitter, beam, trail or light. Quick setup buttons change matching objects immediately.","Copy selected emitter saves a temporary snapshot. Paste look copies appearance. Paste motion copies movement.","Configurar um efeito","Selecione um emissor, feixe, rastro ou luz. Os atalhos mudam os objetos compatíveis na hora.","Copy selected emitter copia um emissor. Paste look cola o visual. Paste motion cola o movimento."},
         {"Presets","Reuse a single setting","Prepare a value in Edit. Name it here and click Save preset. It stays on this device.","Click a saved row to load it in Edit. Nothing changes in the scene until you apply.","Reutilizar um ajuste","Prepare um valor em Edit. Dê um nome aqui e use Save preset para salvar neste dispositivo.","Clique em um ajuste salvo para abrir em Edit. A cena só muda quando você aplicar."},
-        {"Tune","Scale or preview particles","Pick emitters. Scope can include everything inside a model. Size × 1.25 makes particles 25% larger immediately.","Emit once shows a temporary burst. Limit rates lowers continuous emission immediately. Use Undo to revert property changes.","Ajustar partículas","Selecione emissores. Scope inclui objetos dentro do modelo. Size × 1.25 aumenta o tamanho em 25% na hora.","Emit once mostra uma rajada temporária. Limit rates reduz a emissão contínua imediatamente. Use Desfazer para reverter ajustes."},
-        {"Style","Design a color or size curve","Time goes from birth (0) to end (1). A point like 0.5:2 sets size 2 halfway through. Add ~0.3 for variation.","Pick Pulse, then Size. Check the draft in Edit before applying. Review gradient works the same way for colors.","Desenhar uma curva","O tempo vai de 0 (início) a 1 (fim). O ponto 0.5:2 dá tamanho 2 na metade da vida. Use ~0.3 para variar.","Escolha Pulse e depois Size. Confira em Edit antes de aplicar. Review gradient faz o mesmo com cores."},
+        {"Tune","Scale or preview particles","Pick emitters. Scope can include everything inside a model. Size × 1.25 makes particles 25% larger immediately.","Emit once shows a burst. Toolbar Emit FX and Stop FX preview with timing; bind keys in Customize Shortcuts (search VFXToolKits). Undo reverts property changes.","Ajustar partículas","Selecione emissores. Scope inclui objetos dentro do modelo. Size × 1.25 aumenta o tamanho em 25% na hora.","Emit once mostra uma rajada. Emit FX e Stop FX na barra testam com o tempo de cada efeito; crie atalhos em Customize Shortcuts (busque VFXToolKits). Desfazer reverte."},
+        {"Style","Design a color or size curve","Time goes from birth (0) to end (1). A point like 0.5:2 sets size 2 halfway through. Add ~0.3 for variation.","From selection and Load curve read the selected effect, so you can tweak instead of retyping. Pick a property to review the draft in Edit.","Desenhar uma curva","O tempo vai de 0 (início) a 1 (fim). O ponto 0.5:2 dá tamanho 2 na metade da vida. Use ~0.3 para variar.","From selection e Load curve leem o efeito selecionado para você ajustar sem redigitar. Escolha a propriedade e confira em Edit."},
         {"Lab","Apply several settings together","Choose a recipe and matching effects. Each line sets one property. Rate=20 means 20 particles per second.","Review recipe compares old and new values. Apply recipe writes them together. Save slot replaces a local recipe.","Combinar vários ajustes","Escolha uma receita e efeitos compatíveis. Cada linha ajusta uma propriedade. Rate=20 significa 20 partículas por segundo.","Review recipe compara os valores. Apply recipe aplica tudo junto. Save slot substitui uma receita local."},
-        {"Emit Code","Play an effect in your game","Select one group in Workspace. Burst is particles per emitter. Delay is the wait before firing. Flash is how long disabled lights, beams and trails turn on.","Install module once. Generate Luau → Select code → Ctrl+C. Paste into a LocalScript in StarterPlayerScripts. Call VFX.emit again to replay.","Disparar um efeito no jogo","Selecione um grupo em Workspace. Burst é a quantidade por emissor. Delay é a espera e Flash é a duração das luzes, feixes e rastros desligados.","Use Install module uma vez. Generate Luau → Select code → Ctrl+C. Cole em um LocalScript em StarterPlayerScripts. Repita VFX.emit para disparar de novo."},
+        {"Emit Code","Play an effect in your game","Select one group in Workspace. Burst is particles per emitter. Delay is the wait before firing. Flash is how long disabled lights, beams and trails turn on.","Install module once (Upgrade keeps the old copy renamed). The code updates with your selection: Select code → Ctrl+C → LocalScript. VFX.spawn(template, position) clones, plays and cleans up.","Disparar um efeito no jogo","Selecione um grupo em Workspace. Burst é a quantidade por emissor. Delay é a espera e Flash é a duração das luzes, feixes e rastros desligados.","Use Install module uma vez (Upgrade guarda a cópia antiga renomeada). O código acompanha a seleção: Select code → Ctrl+C → LocalScript. VFX.spawn(modelo, posição) clona, toca e limpa."},
         {"Optimize","Reduce continuous effects","Select a model. Choose a total rate and click Analyze. It estimates particles per second and checks straight beams and possible duplicates.","Review with Next. Optimize now applies changes with Undo. Disable copies is optional. Matching layers can be intentional. No objects are deleted.","Reduzir a emissão","Selecione um modelo. Escolha o limite total e clique em Analyze. Ele estima partículas por segundo e procura feixes retos e possíveis duplicatas.","Confira em Next. Optimize now aplica e permite desfazer. Disable copies é opcional. Camadas iguais podem ser intencionais. Nada é excluído."},
         {"Theme","Customize the workspace","Pick a theme to apply it now. For custom colors type a hex code such as #8BEAD5. Corners changes how rounded controls look.","Auto moves the menu to the side on wide docks. Top keeps it above the tools. Save appearance only changes your local interface.","Personalizar o painel","Clique num tema ou digite cores como #8BEAD5. Corners ajusta os cantos dos controles.","Auto move o menu para a lateral em painéis largos. Top mantém o menu no topo. Save appearance salva apenas a interface local."},
     }
@@ -1944,23 +2307,34 @@ do
 end
 
 -- Independent Studio widgets. Persistent IDs let Studio remember docking and size.
-local syncWindows,stopPreview
+local syncWindows,stopPreview,emitPreview,anyWindow
 do
     local windows,notes,readers={},{},{}
     local function create(id,title,width,height)
-        local info=DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float,false,false,width,height,math.min(width,210),math.min(height,110))
-        local w=plugin:CreateDockWidgetPluginGuiAsync("VFXToolKits.Panel."..id,info)
-        w.Title=title
+        local w,host
+        if overlay.core then
+            w=overlay.gui("Panel."..id)
+            host,notes[id]=overlay.window(w,id,title,width,height,id=="Windows")
+        else
+            local info=DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float,false,false,width,height,math.min(width,210),math.min(height,110))
+            w=plugin:CreateDockWidgetPluginGuiAsync("VFXToolKits.Panel."..id,info)
+            w.Title=title
+            host=w
+        end
         windows[id]=w
-        local pane=node(w,"ScrollingFrame",0,0,0,0,bg,0,1)
+        -- However a window is opened (bar, ×, shortcut, restore), it shows the current selection.
+        w:GetPropertyChangedSignal("Enabled"):Connect(function()
+            if w.Enabled and readers[id] then withTargets(readers[id]) end
+        end)
+        local pane=node(host,"ScrollingFrame",0,0,0,0,bg,0,1)
         pane.Size=UDim2.fromScale(1,1)
         pane.CanvasSize=UDim2.fromOffset(0,height)
         pane.ScrollBarThickness=4
-        local note=label(pane,"",height-32,muted,false,13)
-        note.TextWrapped=true
-        note.Size=UDim2.new(1,-32,0,32)
-        note.TextTruncate=Enum.TextTruncate.None
-        notes[id]=note
+        if not notes[id] then
+            -- Dock fallback: one line at the bottom, warnings only.
+            local note=label(pane,"",height-24,amber,false,13)
+            notes[id]=function(msg) note.Text=msg end
+        end
         return pane
     end
     local function open(id)
@@ -1971,17 +2345,15 @@ do
         return windows[id] and windows[id].Enabled
     end
     notifyWindows=function(msg,warning)
-        for id,n in pairs(notes) do
-            if visible(id) then
-                n.Text=msg
-                n.TextColor3=warning and amber or muted
-            end
+        -- Tool windows stay silent unless something went wrong.
+        for id,set in pairs(notes) do
+            if visible(id) then set(warning and msg or "") end
         end
     end
     local function selected()
         local objects=targets()
         if #objects<1 or #objects>200 then
-            report("Select 1–200 effects or their parent.",true)
+            report(#objects<1 and "Select an effect first" or "Max 200 effects",true)
             return
         end
         return objects
@@ -1993,29 +2365,44 @@ do
         syncWindows()
         report(msg,warning)
     end
-    local function setEnabled(enabled)
-        local list=selected()
-        if not list then return end
-        local edits={}
-        for _,o in ipairs(list) do
-            if o.Enabled~=enabled then table.insert(edits,{o,"Enabled",enabled}) end
+    -- One row of buttons. No text: problems show as a short pill above the window.
+    local names={"Properties","Emit Code","Resize","Retime","Color"}
+    local items={
+        {"Emit",function() emitPreview() end,true},
+        {"Stop",function() stopPreview() end},
+        false,
+        {"Timing",function() open("Properties") end},
+        {"Resize",function() open("Resize") end},
+        {"Retime",function() open("Retime") end},
+        {"Color",function() open("Color") end},
+        false,
+        {"Code",function() open("Emit Code") end},
+        {"Panel",function() widget.Enabled=not widget.Enabled end},
+        {"Close",function()
+            stopPreview()
+            for _,name in ipairs(names) do windows[name].Enabled=false end
+        end},
+    }
+    local x=8
+    for _,item in ipairs(items) do x=x+(item and math.max(28,math.floor(12+6.5*#item[1]))+4 or 11) end
+    local launch=create("Windows","VFX bar",x+4,46)
+    launch.ScrollBarThickness=0
+    x=8
+    for _,item in ipairs(items) do
+        if item then
+            local w=math.max(28,math.floor(12+6.5*#item[1]))
+            local b=button(launch,item[1],8,item[2],x,w,0,0,item[3] and mint or nil,item[3] and bg or nil)
+            b.Size=UDim2.fromOffset(w,30)
+            b.TextSize=13
+            x=x+w+4
+        else
+            local bar=node(launch,"Frame",x+3,14,1,18,surface)
+            bind(bar,"BackgroundColor3",function() return line end)
+            x=x+11
         end
-        write(edits,enabled and "Enable effects" or "Disable effects")
     end
-    local names={"Emit","Properties","Emit Code","Resize","Retime","Color"}
-    local launch=create("Windows","VFXToolKits  /  Windows",304,253)
-    label(launch,"Floating tools",10,ink,true,18)
-    label(launch,"Drag a window by its Studio title bar.",35,muted)
-    for i,name in ipairs(names) do
-        local c=(i-1)%2
-        button(launch,name,65+38*math.floor((i-1)/2),function() open(name) end,16-12*c,-20,c/2,0.5)
-    end
-    button(launch,"Close tool windows",184,function()
-        stopPreview()
-        for _,name in ipairs(names) do windows[name].Enabled=false end
-    end)
-    local prop=create("Properties","Properties",320,400)
-    local amountLabel=label(prop,"Select effects",10,mint,true,16)
+    launch.CanvasSize=UDim2.fromOffset(x+4,46)
+    local prop=create("Properties","Timing",250,156)
     local input={}
     local attrs={"EmitCount","EmitDelay","EmitDuration"}
     local defaults={12,0,0}
@@ -2024,29 +2411,31 @@ do
         if not finite(tonumber(val)) then return i==3 and not o:IsA("ParticleEmitter") and 0.25 or defaults[i] end
         return tonumber(val)
     end
-    for i,name in ipairs({"Burst count","Delay (s)","Duration (s)"}) do
-        local y=44+(i-1)*42
-        text(node(prop,"TextLabel",16,y,102,32),name,15,ink,true)
+    for i,name in ipairs({"Count","Delay","Duration"}) do
+        local y=10+(i-1)*36
+        text(node(prop,"TextLabel",14,y,70,30),name,14,muted,true)
         local box=field(prop,attrs[i],y)
-        box.Position=UDim2.fromOffset(122,y)
-        box.Size=UDim2.new(1,-138,0,32)
+        box.Position=UDim2.fromOffset(86,y)
+        box.Size=UDim2.new(1,-100,0,30)
         box.Name=attrs[i] input[i]=box
     end
-    label(prop,"0 s = burst. Above 0 s uses particle Rate.",171,muted)
-    label(prop,"Mixed or blank fields stay unchanged.",193,muted)
     readers.Properties=function()
         local list=targets()
-        local on=0
-        for _,o in ipairs(list) do if o.Enabled then on=on+1 end end
-        amountLabel.Text=("%d effects   ·   %d enabled"):format(#list,on)
         for i,b in ipairs(input) do
             local v=list[1] and read(list[1],i)
             for _,o in ipairs(list) do if v~=read(o,i) then v=nil break end end
             b.Text=v and tostring(v) or ""
-            b.PlaceholderText=#list>0 and "Mixed" or attrs[i]
+            b.PlaceholderText=#list>0 and "Mixed" or "–"
         end
     end
-    button(prop,"Apply timing",226,function()
+    local function enterApplies(box,fn)
+        box.FocusLost:Connect(function(enterPressed)
+            if not enterPressed then return end
+            local ok,err=pcall(fn)
+            if not ok then report("Action failed. Check Output for details.",true) warn("VFXToolKits: "..tostring(err)) end
+        end)
+    end
+    local function applyTiming()
         local list=selected()
         if not list then return end
         local edits={}
@@ -2064,8 +2453,10 @@ do
             end
         end
         write(edits,"Set effect timing")
-    end,16,-20,0,0.5,mint,bg)
-    button(prop,"Clear timing",226,function()
+    end
+    button(prop,"Apply",116,applyTiming,14,-18,0,0.5,mint,bg).Size=UDim2.new(0.5,-18,0,30)
+    for _,b in ipairs(input) do enterApplies(b,applyTiming) end
+    button(prop,"Clear",116,function()
         local list=selected()
         if not list then return end
         local edits={}
@@ -2075,12 +2466,7 @@ do
             end
         end
         write(edits,"Clear effect timing")
-    end,4,-20,0.5,0.5)
-    label(prop,"Enabled   /   changes immediately",272,ink,true)
-    button(prop,"Enable",300,function() setEnabled(true) end,16,-20,0,0.5)
-    button(prop,"Disable",300,function() setEnabled(false) end,4,-20,0.5,0.5)
-    label(prop,"Timing applies to selection + descendants.",341,muted)
-    local emit=create("Emit","Emit",235,126)
+    end,4,-18,0.5,0.5).Size=UDim2.new(0.5,-18,0,30)
     local generation=0
     local function discard(o)
         if activeCopies[o] then activeCopies[o]=nil o:Destroy() end
@@ -2138,19 +2524,16 @@ do
             end)
         end
     end
-    button(emit,"Emit",10,preview,16,-20,0,0.5,mint,bg)
-    button(emit,"Stop",10,function() stopPreview() report("Preview stopped.") end,4,-20,0.5,0.5)
-    button(emit,"Timing and Enabled",51,function() open("Properties") end)
-    windows.Emit:GetPropertyChangedSignal("Enabled"):Connect(function() if not visible("Emit") then stopPreview() end end)
-    local code=create("Emit Code","Emit Code",440,218)
-    label(code,"LocalScript   /   VFXRuntime 0.7",9,ink,true,16)
-    local snippet=field(code,"Select one Workspace effect or group",38)
-    snippet.Size=UDim2.new(1,-32,0,93)
+    emitPreview=preview
+    windows.Windows:GetPropertyChangedSignal("Enabled"):Connect(function() if not visible("Windows") then stopPreview() end end)
+    local code=create("Emit Code","Code",400,150)
+    local snippet=field(code,"Select an effect",10)
+    snippet.Size=UDim2.new(1,-32,0,90)
     snippet.TextSize=13
     snippet.Font=Enum.Font.Code
     snippet.TextWrapped=true
     snippet.MultiLine=true
-    local generated=""
+    local generated,setupButton=""
     readers["Emit Code"]=function()
         local roots=Selection:Get()
         local path=#roots==1 and pathTo(roots[1])
@@ -2159,28 +2542,27 @@ do
             generated='local VFX = require(game.ReplicatedStorage:WaitForChild("VFXRuntime"))\nVFX.emit({'..table.concat(path,", ")..'})'
         end
         snippet.Text=generated
-        local module=game:GetService("ReplicatedStorage"):FindFirstChild("VFXRuntime")
-        local ready=module and module:IsA("ModuleScript") and module:GetAttribute("VFXToolKitsVersion")=="0.7.0"
-        notes["Emit Code"].Text=not ready and "Install VFXRuntime 0.7 via Module setup." or (generated~="" and "Uses timing from Properties." or "Select one unique Workspace path.")
+        -- The second button names what the module needs: Install, Update or nothing.
+        local state=moduleState("VFXRuntime")
+        setupButton.Text=state=="outdated" and "Update module" or (state~="ready" and "Install module" or "Module")
     end
-    button(code,"Select all",143,function()
+    button(code,"Copy",110,function()
         readers["Emit Code"]()
-        if generated=="" then return report("Select one effect or model in Workspace.",true) end
+        if generated=="" then return report("Select one effect in Workspace.",true) end
         snippet:CaptureFocus()
         snippet.CursorPosition=#generated+1
         snippet.SelectionStart=1
-        report("Copy with Ctrl+C or Cmd+C.")
+        report("Ctrl+C to copy.")
     end,16,-20,0,0.5,mint,bg)
-    button(code,"Module setup",143,function() widget.Enabled=true show(7) end,4,-20,0.5,0.5)
+    setupButton=button(code,"Module",110,function() widget.Enabled=true show(7) end,4,-20,0.5,0.5)
     for _,id in ipairs({"Resize","Retime"}) do
         local size=id=="Resize"
-        local pane=create(id,id,248,213)
-        label(pane,size and "Size and widths" or "Lifetime, delay and duration",8,ink,true,15)
-        local factor=field(pane,"Factor",82)
+        local pane=create(id,id,248,148)
+        local factor=field(pane,"Factor",52)
         factor.Text="1"
-        columns(pane,{{"0.5"},{"1"},{"2"}},40,3,function(item) factor.Text=item[1] end)
+        columns(pane,{{"0.5"},{"1"},{"2"}},10,3,function(item) factor.Text=item[1] end)
 
-        local slider=node(pane,"TextButton",16,111,-32,20,nil,0,1)
+        local slider=node(pane,"TextButton",16,86,-32,20,nil,0,1)
         slider.Text=""
         local track=node(slider,"Frame",0,8,0,4,surface,0,1)
         bind(track,"BackgroundColor3",function() return line end)
@@ -2205,7 +2587,7 @@ do
         slider.MouseMoved:Connect(function(x) if dragging then drag(x) end end)
         slider.MouseButton1Up:Connect(function() dragging=false end)
         slider.MouseLeave:Connect(function() dragging=false end)
-        button(pane,id.." now",137,function()
+        local function scaleNow()
             local f=tonumber(factor.Text)
             if not finite(f) or f<0.01 or f>10 then return report("Factor must be 0.01–10.",true) end
             local list=selected()
@@ -2234,14 +2616,15 @@ do
             end)
             if not ok then return report("Check lifetime or timing limits.",true) end
             write(edits,id.." effects")
-        end,16,-104,0,1,mint,bg)
-        button(pane,"Reset",137,function() factor.Text="1" end,-80,64,1,0)
+        end
+        button(pane,"Apply",110,scaleNow,16,-104,0,1,mint,bg)
+        enterApplies(factor,scaleNow)
+        button(pane,"Reset",110,function() factor.Text="1" end,-80,64,1,0)
     end
-    local color=create("Color","Color",250,282)
-    label(color,"Flat color   /   replaces gradients",8,ink,true)
-    local hex=field(color,"#RRGGBB",41)
+    local color=create("Color","Color",250,214)
+    local hex=field(color,"#RRGGBB",10)
     hex.Text="#FF9763"
-    local chip=node(color,"Frame",16,82,-32,25,rgb(255,151,99),0,1)
+    local chip=node(color,"Frame",16,50,-32,22,rgb(255,151,99),0,1)
     round(chip,7)
     local channels={255,151,99}
     local handles={}
@@ -2253,7 +2636,7 @@ do
         end
     end
     for index,component in ipairs({"R","G","B"}) do
-        local y=115+(index-1)*29
+        local y=80+(index-1)*28
         text(node(color,"TextLabel",16,y,20,22),component,14,muted,true)
         local pad=node(color,"TextButton",42,y,-64,22,nil,0,1)
         pad.Text=""
@@ -2277,34 +2660,68 @@ do
         local c=parseValue("Color3",hex.Text)
         if c then recolor(c) end
     end)
-    button(color,"Apply color",207,function()
-        local c=parseValue("Color3",hex.Text)
-        if not c then return report("Enter a color such as #FF9763.",true) end
-        local list=selected()
-        if not list then return end
-        local edits={}
-        for _,o in ipairs(list) do table.insert(edits,{o,"Color",o:IsA("Light") and c or ColorSequence.new(c)}) end
-        write(edits,"Color effects")
-    end,16,-32,0,1,mint,bg)
-    syncWindows=function()
-        for id,fn in pairs(readers) do if visible(id) then fn() end end
+    do
+        local function applyColor()
+            local c=parseValue("Color3",hex.Text)
+            if not c then return report("Enter a color such as #FF9763.",true) end
+            local list=selected()
+            if not list then return end
+            local edits={}
+            for _,o in ipairs(list) do table.insert(edits,{o,"Color",o:IsA("Light") and c or ColorSequence.new(c)}) end
+            write(edits,"Color effects")
+        end
+        button(color,"Apply",170,applyColor,16,-32,0,1,mint,bg)
+        enterApplies(hex,applyColor)
     end
-    button(root,"Windows",10,function() open("Windows") end,-159,77,1,0,surface,mint)
+    overlay.bar=function(on)
+        windows.Windows.Enabled=on
+        if not on then for _,name in ipairs(names) do windows[name].Enabled=false end end
+    end
+    anyWindow=function()
+        for id in pairs(readers) do if visible(id) then return true end end
+        return false
+    end
+    -- Readers share one descendant scan per update instead of one each.
+    syncWindows=function()
+        if not anyWindow() then return end
+        withTargets(function()
+            for id,fn in pairs(readers) do if visible(id) then fn() end end
+        end)
+    end
+    button(root,"Quick bar",10,function() overlay.bar(not windows.Windows.Enabled) end,-159,77,1,0,surface,mint)
     syncWindows()
 end
 
 
+-- Stale reviews are always cleared. Scans only run for visible tools, once per frame.
+local queuedUpdate,queuedFull=false,false
+local function update(full)
+    queuedFull=queuedFull or full
+    if queuedUpdate then return end
+    queuedUpdate=true
+    defer(function()
+        local wasFull=queuedFull
+        queuedUpdate,queuedFull=false,false
+        syncWindows()
+        if not widget.Enabled then return end
+        if wasFull then refreshRock() updateModuleStatus() end
+        refresh()
+        autoCode()
+    end)
+end
 local selectionChanged = Selection.SelectionChanged:Connect(function()
     stopPreview()
-    syncWindows()
     resetLab()
     invalidateCode()
     clearAudit()
     clearScan()
     report("Ready")
-    refresh()
+    update(false)
 end)
-local function historyChanged() stopPreview() syncWindows() refreshRock() updateModuleStatus() clearAudit() invalidateCode() resetLab() clearScan() refresh() end
+local function historyChanged()
+    stopPreview() clearAudit() invalidateCode() resetLab() clearScan()
+    update(true)
+end
 local undo = ChangeHistoryService.OnUndo:Connect(historyChanged)
 local redo = ChangeHistoryService.OnRedo:Connect(historyChanged)
 plugin.Unloading:Connect(function()
@@ -2312,14 +2729,50 @@ plugin.Unloading:Connect(function()
     selectionChanged:Disconnect()
     undo:Disconnect()
     redo:Disconnect()
+    for _,gui in ipairs(overlay) do pcall(function() gui:Destroy() end) end
 end)
 widget:GetPropertyChangedSignal("Enabled"):Connect(function()
     toolbarButton:SetActive(widget.Enabled)
-    if widget.Enabled then refresh() updateModuleStatus() end
+    if widget.Enabled then refresh() updateModuleStatus() refreshRock() end
 end)
-toolbarButton.Click:Connect(function() widget.Enabled = not widget.Enabled end)
+-- In the viewport, the toolbar button shows or hides the panel and the quick bar together.
+local function toggleWidget()
+    local on = not widget.Enabled
+    widget.Enabled = on
+    if overlay.core then overlay.bar(on) end
+end
+local function emitSelected()
+    local ok,err=pcall(emitPreview)
+    if not ok then report("Action failed. Check Output for details.",true) warn("VFXToolKits: "..tostring(err)) end
+end
+local function stopAll() stopPreview() report("Preview stopped.") end
+toolbarButton.Click:Connect(toggleWidget)
+emitButton.Click:Connect(emitSelected)
+stopButton.Click:Connect(stopAll)
+-- Rebindable shortcuts: File > Advanced > Customize Shortcuts, search "VFXToolKits".
+pcall(function()
+    for _,a in ipairs({
+        {"VFXToolKits.EmitSelected","VFXToolKits: Emit selected","Preview the selected effects with their timing",emitSelected},
+        {"VFXToolKits.StopPreview","VFXToolKits: Stop preview","Stop and clear every preview copy",stopAll},
+        {"VFXToolKits.TogglePanel","VFXToolKits: Toggle panel","Open or close the VFXToolKits dock",toggleWidget},
+    }) do
+        local action=plugin:CreatePluginAction(a[1],a[2],a[3],"",true)
+        action.Triggered:Connect(a[4])
+    end
+end)
+-- The overlay reopens if it was open when Studio last closed, as the old dock did.
+if overlay.core then
+    local wasOpen
+    pcall(function() wasOpen=plugin:GetSetting("VFXToolKits.PanelOpen") end)
+    widget:GetPropertyChangedSignal("Enabled"):Connect(function()
+        pcall(function() plugin:SetSetting("VFXToolKits.PanelOpen",widget.Enabled) end)
+    end)
+    if wasOpen==true then toggleWidget() end
+end
 toolbarButton:SetActive(widget.Enabled)
-show(1)
+local savedTab=nil
+pcall(function() savedTab=tonumber(plugin:GetSetting(tabKey)) end)
+show((savedTab and savedTab%1==0 and pages[savedTab]) and savedTab or 1)
 draw()
 refresh()
 report("Ready")

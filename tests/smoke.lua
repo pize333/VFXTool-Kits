@@ -14,7 +14,7 @@ local function signal()
     return t
 end
 local function object(kind)
-    local obj = {AbsoluteSize={X=358},kind=kind,MouseButton1Down=signal(),MouseButton1Up=signal(),MouseMoved=signal(),MouseLeave=signal(),Activated=signal(),Focused=signal(),FocusLost=signal(),events={}}
+    local obj = {AbsoluteSize={X=358},kind=kind,MouseButton1Down=signal(),MouseButton1Up=signal(),MouseMoved=signal(),MouseLeave=signal(),Activated=signal(),Focused=signal(),FocusLost=signal(),InputBegan=signal(),InputChanged=signal(),InputEnded=signal(),events={}}
     function obj:GetPropertyChangedSignal(prop)
         self.events[prop] = self.events[prop] or signal()
         return self.events[prop]
@@ -71,10 +71,22 @@ end
 local identity = function(_,v) return v end
 game = {Selection=selection,ChangeHistoryService=history,HttpService={JSONEncode=identity,JSONDecode=identity}}
 function game:GetService(k) return assert(self[k]) end
+-- The tools draw in the viewport: one ScreenGui per window under CoreGui (Edit only).
+local coreGui = object("CoreGui")
+function coreGui:FindFirstChild(name) for _,c in ipairs(self.children) do if c.Name==name then return c end end end
+game.CoreGui = coreGui
+game.RunService = {IsEdit=function() return true end}
 local panels={}
 local dock = object("Dock")
 local button = {Click=signal(),SetActive=function() end}
-plugin = {Unloading=signal(),CreateToolbar=function() return {CreateButton=function() return button end} end,
+local toolButtons = {}
+local actions = {}
+plugin = {Unloading=signal(),CreateToolbar=function() return {CreateButton=function(_,id)
+        if id=="VFXToolKits" then return button end
+        toolButtons[id]={Click=signal(),SetActive=function() end}
+        return toolButtons[id]
+    end} end,
+    CreatePluginAction=function(_,id) actions[id]={Triggered=signal()} return actions[id] end,
     CreateDockWidgetPluginGuiAsync=function(self,id)
         if id=="VFXToolKits.Main" then return dock end
         local obj=object("Dock")
@@ -84,12 +96,15 @@ plugin = {Unloading=signal(),CreateToolbar=function() return {CreateButton=funct
     GetSetting=function(self,k) if k=="VFXToolKits.Accent" then return self.accent end return self.saved end, SetSetting=function(self,k,v) if k=="VFXToolKits.Accent" then self.accent=v else self.saved=v end end}
 local slots={}
 local oldGet,oldSet=plugin.GetSetting,plugin.SetSetting
+local function slotted(k)
+    return k=="VFXToolKits.HelpLanguage" or k=="VFXToolKits.Appearance5" or k=="VFXToolKits.LastTab" or k=="VFXToolKits.SeenGuide" or k=="VFXToolKits.PanelOpen" or k:match("^VFXToolKits%.Recipe") or k:match("^VFXToolKits%.Win%.")
+end
 function plugin:GetSetting(k)
-    if k=="VFXToolKits.HelpLanguage" or k=="VFXToolKits.Appearance5" or k:match("^VFXToolKits%.Recipe") then return slots[k] end
+    if slotted(k) then return slots[k] end
     return oldGet(self,k)
 end
 function plugin:SetSetting(k,v)
-    if k=="VFXToolKits.HelpLanguage" or k=="VFXToolKits.Appearance5" or k:match("^VFXToolKits%.Recipe") then slots[k]=v return end
+    if slotted(k) then slots[k]=v return end
     oldSet(self,k,v)
 end
 local modules={}
@@ -103,7 +118,14 @@ script={FindFirstChild=function() return {IsA=function() return true end,Clone=f
     end})
 end} end}
 local src = io.open("src/VFXToolKits.plugin.lua"):read("*a")
-local api = assert(load(src.."\nreturn {parseValue, plan, commit, readPresets}"))()
+local api = assert(load(src.."\nreturn {parseValue, plan, commit, readPresets, formatValue}"))()
+-- No dock widgets in Edit: the main panel and every tool window are ScreenGuis in CoreGui.
+for _,gui in ipairs(coreGui.children) do
+    assert(gui.kind=="ScreenGui" and gui.Archivable==false and gui.IgnoreGuiInset==true)
+    if gui.Name=="VFXToolKits.Main" then dock=gui
+    else panels[assert(gui.Name:match("^VFXToolKits%.Panel%.(.+)$"))]=gui end
+end
+assert(dock.kind=="ScreenGui" and panels.Windows and panels.Guide==nil and panels.Emit==nil)
 local parse = api[1]
 local function find(parent,key,kind)
     if kind=="TextButton" and parent.Visible==false then return nil end
@@ -135,7 +157,11 @@ end
 local function obj(kind)
     return {ClassName=kind,IsA=function(_,test) return test==kind end}
 end
-local root=dock.children[1]
+local function rootOf(o)
+    if o.events.AbsoluteSize then return o end
+    for _,c in ipairs(o.children) do local r=rootOf(c) if r then return r end end
+end
+local root=rootOf(dock)
 for _,width in ipairs({320,520,700,390}) do
     root.AbsoluteSize.X=width
     root:GetPropertyChangedSignal("AbsoluteSize"):fire()
@@ -143,7 +169,12 @@ for _,width in ipairs({320,520,700,390}) do
     assert(tab.Size[2]==(width>=520 and 92 or -12))
 end
 button.Click:fire()
-assert(dock.Enabled)
+-- The toolbar button shows or hides the panel and the quick bar together.
+assert(dock.Enabled and panels.Windows.Enabled)
+button.Click:fire()
+assert(not dock.Enabled and not panels.Windows.Enabled)
+button.Click:fire()
+assert(dock.Enabled and panels.Windows.Enabled)
 click("Apply changes")
 assert(history.starts==0)
 assert(parse("boolean","false")==false and parse("boolean","yes")==nil)
@@ -583,44 +614,89 @@ local function press(id,key)
 end
 local function enter(id,key,value)
     local field=find(panels[id],key)
-    for _,v in ipairs(panels[id].children[1].children) do if v.Name==key then field=v end end
+    local function named(o)
+        if o.Name==key then field=o end
+        for _,c in ipairs(o.children) do named(c) end
+    end
+    named(panels[id])
     assert(field,key)
     field.Text=value
     field:GetPropertyChangedSignal("Text"):fire()
 end
-click("Windows")
-for _,id in ipairs({"Properties","Emit","Emit Code","Resize","Retime","Color"}) do
-    press("Windows",id)
+if not panels.Windows.Enabled then click("Quick bar") end
+assert(panels.Windows.Enabled)
+-- The launcher is now one compact bar; Emit and Stop live on it directly.
+assert(panels.Emit==nil)
+-- Undragged windows are re-anchored to their corner each time they open (bar: bottom right).
+do
+    local bar=panels.Windows.children[1]
+    bar.Position=UDim2.fromOffset(9999,9999)
+    panels.Windows.Enabled=false
+    panels.Windows.Enabled=true
+    panels.Windows:GetPropertyChangedSignal("Enabled"):fire()
+    assert(bar.Position[2]<1280 and bar.Position[4]==720-46-12)
+end
+-- Dragging a title bar moves the window, keeps it on screen and remembers where it was left.
+do
+    local frame=panels.Resize.children[1]
+    local handle
+    for _,c in ipairs(frame.children) do if c.kind=="TextButton" and not handle then handle=c end end
+    local x0,y0=frame.Position[2],frame.Position[4]
+    local function at(kind,x,y) return {UserInputType=kind,Position={X=x,Y=y}} end
+    for _,fn in ipairs(handle.InputBegan) do fn(at("MouseButton1",10,10)) end
+    for _,fn in ipairs(handle.InputChanged) do fn(at("MouseMovement",60,40)) end
+    for _,fn in ipairs(handle.InputEnded) do fn(at("MouseButton1",60,40)) end
+    assert(frame.Position[2]==x0+50 and frame.Position[4]==y0+30)
+    assert(slots["VFXToolKits.Win.Resize"][1]==x0+50)
+    for _,fn in ipairs(handle.InputBegan) do fn(at("MouseButton1",0,0)) end
+    for _,fn in ipairs(handle.InputChanged) do fn(at("MouseMovement",-5000,-5000)) end
+    for _,fn in ipairs(handle.InputEnded) do fn(at("MouseButton1",0,0)) end
+    assert(frame.Position[2]==0 and frame.Position[4]==0)
+end
+for id,key in pairs({Properties="Timing",["Emit Code"]="Code",Resize="Resize",Retime="Retime",Color="Color"}) do
+    press("Windows",key)
     assert(panels[id].Enabled)
 end
 selectObjects({group})
-assert(find(panels["Emit Code"],"Select one Workspace effect or group").Text:find('VFX.emit({"Impact"})',1,true))
-assert(find(panels.Properties,"5 effects   ·   3 enabled"))
+assert(find(panels["Emit Code"],"Select an effect").Text:find('VFX.emit({"Impact"})',1,true))
+-- Tool windows carry no explanatory text: only field labels and buttons.
+for _,id in ipairs({"Properties","Resize","Retime","Color","Emit Code","Windows"}) do
+    local function words(o)
+        if o.kind=="TextLabel" and o.Text and #o.Text>12 then error(id..": "..o.Text) end
+        for _,c in ipairs(o.children) do words(c) end
+    end
+    words(panels[id].children[1])
+end
 enter("Properties","EmitCount","15")
 enter("Properties","EmitDelay","0.3")
 enter("Properties","EmitDuration","0.6")
-press("Properties","Apply timing")
+press("Properties","Apply")
 assert(one:GetAttribute("EmitCount")==15 and beam:GetAttribute("EmitDuration")==0.6)
 assert(beam:GetAttribute("EmitCount")==nil)
-press("Properties","Disable")
-assert(not one.Enabled and not beam.Enabled)
-press("Properties","Enable")
-assert(two.Enabled and flash.Enabled)
 enter("Properties","EmitDuration","31")
-press("Properties","Apply timing")
+press("Properties","Apply")
 assert(hasToast() and one:GetAttribute("EmitDuration")==0.6)
 selectObjects({one})
 one.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,2,0.5),NumberSequenceKeypoint.new(1,3,0)})
 one.Lifetime=NumberRange.new(1,2)
 press("Resize","2")
-press("Resize","Resize now")
+press("Resize","Apply")
 assert(one.Size.Keypoints[1].Value==4 and one.Size.Keypoints[1].Envelope==1)
 press("Retime","0.5")
-press("Retime","Retime now")
+press("Retime","Apply")
 assert(one.Lifetime.Max==1 and one:GetAttribute("EmitDelay")==0.15 and one:GetAttribute("EmitDuration")==0.3)
 enter("Color","#RRGGBB","#FFAA77")
-press("Color","Apply color")
+press("Color","Apply")
 assert(tostring(one.Color.Keypoints)=="#ffaa77")
+-- Enter in a floating field applies, the same as its button.
+enter("Color","#RRGGBB","#112233")
+for _,fn in ipairs(find(panels.Color,"#RRGGBB").FocusLost) do fn(true) end
+assert(tostring(one.Color.Keypoints)=="#112233")
+enter("Resize","Factor","2")
+for _,fn in ipairs(find(panels.Resize,"Factor").FocusLost) do fn(true) end
+assert(one.Size.Keypoints[1].Value==8)
+for _,fn in ipairs(find(panels.Resize,"Factor").FocusLost) do fn(false) end
+assert(one.Size.Keypoints[1].Value==8)
 local delayed={}
 task.delay=function(t,f) table.insert(delayed,{t,f}) end
 local copy
@@ -632,21 +708,21 @@ function one:Clone()
     function copy:RemoveTag() end
     return copy
 end
-press("Emit","Emit")
+press("Windows","Emit")
 assert(delayed[1][1]==0.15)
 table.remove(delayed,1)[2]()
 assert(copy.Enabled and not copy.emitted and not copy.Archivable)
 table.remove(delayed,1)[2]()
 assert(not copy.Enabled)
-press("Emit","Stop")
+press("Windows","Stop")
 assert(copy.dead)
 one:SetAttribute("EmitDuration",0)
 one:SetAttribute("EmitDelay",0)
 delayed={}
-press("Emit","Emit")
+press("Windows","Emit")
 table.remove(delayed,1)[2]()
 assert(copy.emitted==15 and not copy.Enabled)
-press("Emit","Stop")
+press("Windows","Stop")
 assert(copy.dead)
 one.Enabled=false
 one:SetAttribute("EmitDuration",0.4)
@@ -668,13 +744,149 @@ local initial=one.emitted
 VFX.emit(one)
 table.remove(pendingCalls,1)[2]()
 assert(one.emitted==initial+15)
-press("Properties","Clear timing")
+press("Properties","Clear")
 assert(one:GetAttribute("EmitCount")==nil and one:GetAttribute("EmitDelay")==nil)
 selectObjects({group})
 enter("Retime","Factor","0.5")
 enter("Resize","Factor","2")
 if type(onPanels)=="function" then onPanels(panels) end
-press("Windows","Close tool windows")
-assert(not panels.Emit.Enabled)
+press("Windows","Close")
+assert(not panels.Properties.Enabled and panels.Windows.Enabled)
 assert(history.starts==history.ends)
 print("Window, attribute, preview and timed runtime checks passed")
+
+-- 0.8: value round trips, reading live values, upgrades, shortcuts and runtime helpers.
+local fmt=api[5]
+assert(fmt(0.35)=="0.35" and fmt(true)=="true" and fmt(Color3.fromRGB(255,120,40))=="#FF7828")
+local curveSeq=NumberSequence.new({NumberSequenceKeypoint.new(0,1,0.5),NumberSequenceKeypoint.new(1,0,0)})
+assert(fmt(curveSeq)=="0:1~0.5 1:0" and parse("NumberSequence",fmt(curveSeq)).Keypoints[1].Envelope==0.5)
+assert(fmt(NumberRange.new(1,3))=="1, 3" and fmt(NumberRange.new(2,2))=="2")
+local gradientSeq=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(255,0,0)),ColorSequenceKeypoint.new(1,Color3.fromRGB(0,0,255))})
+assert(fmt(gradientSeq)=="0:#FF0000 1:#0000FF" and parse("ColorSequence",fmt(gradientSeq)).Keypoints[2].Time==1)
+
+local part=obj("Part")
+part.Transparency=0.25
+selectObjects({part})
+click("Edit")
+set("Property name","Transparency")
+set("New value","")
+assert(find(dock,"Current   ·   0.25"))
+click("Use current")
+assert(find(dock,"New value").Text=="0.25")
+set("New value","0.6")
+local starts=history.starts
+for _,fn in ipairs(find(dock,"New value").FocusLost) do fn(true) end
+assert(part.Transparency==0.6 and history.starts==starts+1)
+
+local live=obj("ParticleEmitter")
+live.Color=gradientSeq
+live.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,2,0),NumberSequenceKeypoint.new(0.5,4,1),NumberSequenceKeypoint.new(1,0,0)})
+selectObjects({live})
+click("Style")
+click("From selection")
+assert(find(dock,"#FF0000") and find(dock,"#800080") and find(dock,"#0000FF"))
+click("Load curve")
+assert(find(dock,"Time:value pairs").Text=="0:2 0.5:4~1 1:0")
+selectObjects({part})
+click("Load curve")
+assert(hasToast())
+
+local old={Name="VFXRuntime",VFXToolKitsVersion="0.7.0",GetAttribute=function(self,k) return self[k] end,IsA=function(_,k) return k=="ModuleScript" end}
+modules[1]=old
+click("Playback")
+click("Emit Code")
+assert(slots["VFXToolKits.LastTab"]==7)
+assert(find(dock,"Upgrade module") and find(dock,"VFXRuntime 0.7.0   /   Update available"))
+starts=history.starts
+click("Upgrade module")
+assert(old.Name=="VFXRuntime_0.7.0_backup" and #modules==3 and modules[3].VFXToolKitsVersion=="0.8.0")
+assert(history.starts==starts+1 and find(dock,"Install module"))
+click("Install module")
+assert(#modules==3 and history.starts==starts+1)
+-- A module without a VFXToolKits version is someone else's: never renamed.
+local current=modules[3]
+current.Name="VFXRuntime_moved"
+local foreign={Name="VFXRuntime",GetAttribute=function() return nil end,IsA=function(_,k) return k=="ModuleScript" end}
+table.insert(modules,foreign)
+click("Install module")
+assert(foreign.Name=="VFXRuntime" and #modules==4 and history.starts==starts+1 and hasToast())
+table.remove(modules,4)
+current.Name="VFXRuntime"
+
+selectObjects({})
+toolButtons["Emit FX"].Click:fire()
+assert(hasToast())
+assert(actions["VFXToolKits.EmitSelected"] and actions["VFXToolKits.StopPreview"])
+local wasOpen=dock.Enabled
+actions["VFXToolKits.TogglePanel"].Triggered:fire()
+assert(dock.Enabled==not wasOpen)
+actions["VFXToolKits.TogglePanel"].Triggered:fire()
+assert(dock.Enabled==wasOpen)
+
+-- Runtime: "Folder/Effect" paths, stop before timing fires, and spawn with cleanup.
+env.typeof=function(v) return type(v)=="table" and (v.type or (v.IsA and "Instance")) or type(v) end
+while #pendingCalls>0 do table.remove(pendingCalls,1)[2]() end
+local emittedBefore=one.emitted
+assert(VFX.emit("Impact"))
+assert(VFX.stop("Impact"))
+while #pendingCalls>0 do table.remove(pendingCalls,1)[2]() end
+assert(one.emitted==emittedBefore)
+assert(VFX.emit("Impact",{count=3}))
+while #pendingCalls>0 do table.remove(pendingCalls,1)[2]() end
+assert(one.emitted==emittedBefore+3)
+env.CFrame={new=function(p) return {type="CFrame",p=p} end}
+local spawned,spark
+local template=obj("Model")
+template.Name="Hit"
+function template:Clone()
+    local m=obj("Model")
+    m.Name="Hit"
+    spark=fx("ParticleEmitter","Spark")
+    spark.Lifetime=NumberRange.new(0.5,1)
+    function spark:IsDescendantOf(o) return o==m or o==world end
+    function m:GetDescendants() return {spark} end
+    function m:PivotTo(cf) self.pivot=cf end
+    function m:IsDescendantOf(w) return w==world end
+    function m:Destroy() self.dead=true end
+    spawned=m
+    return m
+end
+local host=VFX.spawn(template,env.CFrame.new(7),{count=5})
+assert(host==spawned and spawned.pivot.p==7 and spawned.Parent==world)
+local cleanup=pendingCalls[#pendingCalls][1]
+assert(cleanup>1.4 and cleanup<1.6)
+while #pendingCalls>0 do table.remove(pendingCalls,1)[2]() end
+assert(spark.emitted==5 and spawned.dead)
+assert(not pcall(VFX.spawn,template,nil)) -- warn() raises in this harness
+-- A Folder template gets an invisible anchored host; loose effects move onto it to render.
+local hostPart,loose
+env.Vector3={new=function(...) return {...} end}
+env.Instance={new=function(kind)
+    local p=obj(kind)
+    function p:IsA(t) return t==kind or (kind=="Part" and t=="BasePart") end
+    function p:GetDescendants() return {loose.Parent==self and loose or nil} end
+    function p:IsDescendantOf(w) return w==world end
+    function p:Destroy() self.dead=true end
+    hostPart=p
+    return p
+end}
+local folderTemplate=obj("Folder")
+folderTemplate.Name="Burst"
+function folderTemplate:Clone()
+    local f=obj("Folder")
+    f.Name="Burst"
+    loose=fx("ParticleEmitter","Loose")
+    loose.Lifetime=NumberRange.new(0.2,0.4)
+    loose.Parent=f
+    function loose:IsDescendantOf(o) return o==hostPart or o==world end
+    function f:GetDescendants() return {loose.Parent==self and loose or nil} end
+    return f
+end
+local spot=env.CFrame.new(3)
+local burstHost=VFX.spawn(folderTemplate,spot,{count=4})
+assert(burstHost==hostPart and loose.Parent==hostPart and hostPart.CFrame==spot)
+assert(hostPart.Anchored and not hostPart.CanCollide and hostPart.Transparency==1 and hostPart.Parent==world)
+while #pendingCalls>0 do table.remove(pendingCalls,1)[2]() end
+assert(loose.emitted==4 and hostPart.dead)
+assert(history.starts==history.ends)
+print("0.8 checks passed: current values, live curves, upgrade, shortcuts, stop and spawn")

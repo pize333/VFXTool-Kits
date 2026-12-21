@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 — Effect recipes
+
+- Added rounded sage panels, adaptive navigation and a line plot with key markers.
+- Lab introduces six starters, eight persistent slots and per-write review with stale-value checks.
+- Tune estimates steady-state particle counts and can reduce rates proportionally.
+- Style supports variation bands, Flicker, Mist and time reversal.
+- Existing single-property presets retain their original storage key.
+
+## 0.3.0 — Customization preview
+
+- Added the Style tab with three-color gradients, six palettes, six curve shapes and editable sequence keys.
+- Added separate emitter look and motion snapshots, custom scale factors and bounded burst counts.
+- Added five local accent colors and expanded the offline tests.
+
 ## 0.2.0 — Preview
 
 - Split the dock into four tabs and pinned the status line.

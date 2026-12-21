@@ -522,3 +522,46 @@ local beforeConflict=history.starts
 click("Install module")
 assert(history.starts==beforeConflict and #modules==1 and modules[1]~=original and hasToast())
 print("0.5 checks passed including generated code and runtime execution")
+-- Rock integration with an isolated storage mock.
+local oldFind=script.FindFirstChild
+function script:FindFirstChild(k)
+    local t=oldFind()
+    if k=="Rock" then
+        t.FindFirstChild=function() return true end
+        local clone=t.Clone
+        t.Clone=function()
+            local c=clone()
+            c.Name="Rock"
+            c.FindFirstChild=function() return nil end
+            return c
+        end
+    end
+    return t
+end
+click("Playback")
+click("Rocks")
+click("Install Rock")
+assert(#modules==2 and modules[2].Name=="Rock")
+click("Install Rock")
+assert(#modules==2)
+local snippet=find(dock,"Rock LocalScript")
+function snippet:CaptureFocus() self.focused=true end
+for _,preset in ipairs({"Impact","Slam","Meteor","Stomp","Quake","Dash","Charge","Fissure","Cone","Spikes","Eruption","Blast","Detonation","LavaBurst","FrostShatter","Rubble","Smash"}) do
+    click(preset)
+    local played
+    assert(load(snippet.Text,"rock snippet","t",{game=game,require=function()
+        return {AtPlayer=function(name) played=name end}
+    end}))()
+    assert(played==preset)
+end
+click("Meteor")
+click("Select Rock code")
+assert(snippet.focused and snippet.SelectionStart==1)
+snapshot("rock6")
+click("Use imported stones")
+assert(hasToast())
+click("? Help")
+assert(find(dock,"Usar pedras no jogo"))
+click("Voltar para Rocks")
+assert(history.starts==history.ends)
+print("Rock install, duplicate prevention and all 17 snippets passed")

@@ -1,32 +1,61 @@
 # VFXToolKits
 
-**0.5.0 · Quality of Life update · Roblox Studio · MIT**
+**0.6.0 · Rock update · Roblox Studio · MIT**
 
 Build an effect, preview it, then call it from a game script. The plugin includes its own small [VFXRuntime](runtime/VFXRuntime.lua). No external modules or web requests are needed.
 
-[Download the plugin](https://github.com/pize333/VFXTool-Kits/releases/download/v0.5.0/VFXToolKits-0.5.0.rbxmx) · [Guia em português](docs/GUIA-PT.md) · [Testing status](docs/TESTING.md)
+[Download the plugin](https://github.com/pize333/VFXTool-Kits/releases/download/v0.6.0/VFXToolKits-0.6.0.rbxmx) · [Guia em português](docs/GUIA-PT.md) · [Testing status](docs/TESTING.md)
 
-![Theme editor, Emit Code and optimizer in three different palettes](docs/preview.png)
+![Rock presets, Emit Code and Theme in three different palettes](docs/preview.png)
 
 *Simulated interface previews rendered from the controls. [View the wide layout](docs/wide.png). Native dock verification is pending.*
 
 ## Install once in Studio
 
-1. Download the RBXMX above. In a blank place, insert the model under ServerStorage. Keep the **VFXRuntime** ModuleScript inside the **VFXToolKits** Script.
+1. Download the RBXMX above. In a blank place, insert the model under ServerStorage. Keep both **Rock** and **VFXRuntime** ModuleScripts inside the **VFXToolKits** Script.
 2. Select the outer Script and choose **Save as Local Plugin**. Keep one plugin copy. Remove the temporary model after the plugin loads.
 3. Open **Plugins → VFXToolKits**. Click **? Help** on any tab for an explanation. Select **Português** for the Portuguese guide.
 
-If building from source, use [the plugin Script](src/VFXToolKits.plugin.lua) and add [the child ModuleScript](runtime/VFXRuntime.lua) named exactly `VFXRuntime` before saving. [Studio plugin setup](https://create.roblox.com/docs/studio/plugins).
+If building from source, use [the plugin Script](src/VFXToolKits.plugin.lua) and add [the child ModuleScript](runtime/VFXRuntime.lua) named exactly `VFXRuntime` before saving. For Rocks, add a second child named Rock using [Rock.luau](runtime/Rock/Rock.luau), its ten dependencies and a RemoteEvent named Replicate. The RBXMX already has this structure. [Studio plugin setup](https://create.roblox.com/docs/studio/plugins).
 
 ## Find a tool
 
 | Group | Tools | What to do |
 | --- | --- | --- |
 | Create | Edit · Style · Lab | Change one property, design curves or combine several settings. |
-| Playback | VFX · Tune · Emit Code | Set up an effect, preview bursts or generate a script. |
+| Playback | VFX · Tune · Emit Code · Rocks | Set up an effect, preview bursts or generate a script. |
 | Tools | Presets · Optimize · Theme | Save drafts, review potential savings or customize the interface. |
 
 Errors appear at the top of the panel. Click to dismiss them. The footer retains the last message until the next action.
+
+## Make your first crater
+
+1. In **Playback → Rocks**, click **Install Rock** once. The plugin copies Rock, ten child modules and a Replicate event into ReplicatedStorage. It leaves existing objects named Rock alone.
+2. Choose **Slam**, click **Select Rock code**, then press **Ctrl+C** or **Cmd+C**. Paste it into a LocalScript in **StarterPlayer → StarterPlayerScripts**.
+3. Press **Play** on a map with solid ground under the character. The effect is visual. It does not cut terrain or damage parts.
+
+```lua
+local Rock = require(game.ReplicatedStorage:WaitForChild("Rock"))
+Rock.AtPlayer("Slam")
+```
+
+The first line loads Rock. Call the second line again from your ability. For example, `Rock.AtPlayer("Dash", 30)` draws a trail 30 studs forward. For an exact position use `Rock.Preset("Impact", position)`. Use `Rock.Clear()` to clear the effects.
+
+| Where to look | Presets |
+| --- | --- |
+| At your feet | Slam, Meteor, Stomp, Quake |
+| On the ground ahead | Impact, Spikes, Eruption, Blast, Detonation, LavaBurst, FrostShatter |
+| Along your facing direction | Dash, Charge, Cone, Fissure |
+| Toward a nearby wall | Smash, Rubble |
+
+![Fourteen fragment templates rendered from Shapes.luau](docs/rocks.png)
+
+*Geometry preview from the embedded vertices and triangles. Colors illustrate the body and cap.*
+
+**No FBX import is required.** The library builds 14 templates with 26 parts from the supplied data. If mesh creation is unavailable it can fall back to blocks. To use imported meshes, import [RockFragments.fbx](runtime/Rock/RockFragments.fbx) into Studio, select the imported Model and choose **Use imported stones** before Play. The plugin validates all 26 named MeshParts, copies them without children and leaves the selected model in place. Remove the original display model yourself if you no longer need it.
+
+**Rock only:** insert [RockModule-0.6.0.rbxmx](https://github.com/pize333/VFXTool-Kits/releases/download/v0.6.0/RockModule-0.6.0.rbxmx) directly into ReplicatedStorage instead of clicking Install Rock. Use the same snippet. The plugin treats a manual installation as an existing name and will not overwrite it. The [optional showroom](runtime/Rock/RockShowroom.luau) is a separate LocalScript for a test place. It is not automatically installed.
+
 
 ## Play your first effect
 

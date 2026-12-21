@@ -1,4 +1,4 @@
--- VFXToolKits 0.5.0 | PizeVFX | MIT
+-- VFXToolKits 0.6.0 | PizeVFX | MIT
 assert(plugin, "VFXToolKits must run as a Roblox Studio plugin")
 
 local Selection = game:GetService("Selection")
@@ -534,20 +534,23 @@ local sections={
     {{4,286},{303,120},{430,122},{565,204}},
     {{4,224},{239,281},{526,101}},{{4,337},{345,193},{553,103}},
     {{4,221},{233,373}},{{4,230},{242,303}},{{4,144},{156,385},{549,105}},
+    {{4,109},{121,332},{460,197},{665,140}},
 }
-local groups={{"Create",1,5,6},{"Playback",2,4,7},{"Tools",3,8,9}}
+local refreshRock,updateRockColors
+local groups={{"Create",1,5,6},{"Playback",2,4,7,10},{"Tools",3,8,9}}
 local nav,belongs,position,last={},{},{},{}
 for g,group in ipairs(groups) do
     last[g]=group[2]
-    for i=2,4 do belongs[group[i]]=g position[group[i]]=i-2 end
+    for i=2,#group do belongs[group[i]]=g position[group[i]]=i-2 end
 end
 local function layout()
     local wide=root.AbsoluteSize.X>=520 and config[7]=="Auto"
     for i,page in ipairs(pages) do
         local tab=tabs[i]
         local col=position[i]
-        tab.Position=wide and UDim2.fromOffset(8,107+col*38) or UDim2.new(col/3,8-col*4,0,98)
-        tab.Size=wide and UDim2.fromOffset(92,33) or UDim2.new(1/3,-12,0,31)
+        local count=#groups[belongs[i]]-1
+        tab.Position=wide and UDim2.fromOffset(8,107+col*38) or UDim2.new(col/count,8-col*(12/count),0,98)
+        tab.Size=wide and UDim2.fromOffset(92,33) or UDim2.new(1/count,-4-24/count,0,31)
         page.Position=wide and UDim2.fromOffset(104,98) or UDim2.fromOffset(0,134)
         page.Size=wide and UDim2.new(1,-104,1,-142) or UDim2.new(1,0,1,-178)
     end
@@ -555,6 +558,7 @@ end
 local active=1
 local function show(index)
     active=index
+    if index==10 and refreshRock then refreshRock() end
     local group=belongs[index]
     last[group]=index
     for i,b in ipairs(nav) do
@@ -576,7 +580,7 @@ end
 for i,group in ipairs(groups) do
     nav[i]=button(root,group[1],61,function() show(last[i]) end,8-(i-1)*4,-12,(i-1)/3,1/3)
 end
-for i,name in ipairs({"Edit","VFX","Presets","Tune","Style","Lab","Emit Code","Optimize","Theme"}) do
+for i,name in ipairs({"Edit","VFX","Presets","Tune","Style","Lab","Emit Code","Optimize","Theme","Rocks"}) do
     tabs[i]=button(root,name,77,function() show(i) end)
     tabs[i].TextSize=14
     local page=node(root,"ScrollingFrame",0,117,0,0,bg,0,1)
@@ -1284,6 +1288,7 @@ do
             end
         end
         fill(config)
+        if updateRockColors then updateRockColors() end
         show(active)
         layout()
         refresh()
@@ -1732,12 +1737,138 @@ do
     page.CanvasSize=UDim2.fromOffset(0,558)
 end
 
+do
+    local page=pages[10]
+    local storage=game:GetService("ReplicatedStorage")
+    local names={"Impact","Slam","Meteor","Stomp","Quake","Dash","Charge","Fissure","Cone","Spikes","Eruption","Blast","Detonation","LavaBurst","FrostShatter","Rubble","Smash"}
+    local modes={"Small crater ahead","Crater at your feet","Large crater at your feet","Ripple at your feet","Wide shockwave","Short path ahead","Heavy path ahead","Straight fissure","Forward cone","Spikes ahead","Large eruption","Explosion ahead","Heavy explosion","Hot debris","Ice fragments","Face a wall to break the surface","Face a wall for a large impact"}
+    local function current()
+        local found
+        for _,child in ipairs(storage:GetChildren()) do
+            if child.Name=="Rock" then
+                if found or not child:IsA("ModuleScript") or child:GetAttribute("VFXToolKitsRock")~="0.6.0" then
+                    return nil,"Name conflict: ReplicatedStorage.Rock"
+                end
+                found=child
+            end
+        end
+        return found
+    end
+    label(page,"Rock effects",13,ink,true,19)
+    local state=label(page,"",39,mint,true)
+    local function statusRock()
+        local obj,err=current()
+        state.Text=err or (obj and "Rock installed   /   ReplicatedStorage" or "Install once per place   ·   17 presets")
+    end
+    refreshRock=statusRock
+    statusRock()
+    button(page,"Install Rock",70,function()
+        local obj,err=current()
+        if err then return report(err,true) end
+        if obj then return report("Rock is already installed.") end
+        local template=script:FindFirstChild("Rock")
+        if not template or not template:IsA("ModuleScript") or not template:FindFirstChild("Replicate") then
+            return report("Install the packaged plugin with its Rock child.",true)
+        end
+        local clone=template:Clone()
+        clone:SetAttribute("VFXToolKitsRock","0.6.0")
+        local msg,warning=commit({{clone,"Parent",storage}},"Install Rock")
+        if not clone.Parent then clone:Destroy() end
+        statusRock()
+        report(warning and msg or "Installed Rock. Choose a preset below.",warning)
+    end,16,-32,0,1,mint,bg)
+    label(page,"Choose a preset",133,ink,true,18)
+    local chosen=label(page,"",161,mint,true,15)
+    local desc=label(page,"",185,muted)
+    local example=field(page,"Rock LocalScript",503)
+    example.Size=UDim2.new(1,-32,0,99)
+    example.MultiLine=true
+    example.Font=Enum.Font.Code
+    example.TextSize=13
+    example.TextWrapped=true
+    example.TextYAlignment=Enum.TextYAlignment.Top
+    example.UIPadding.PaddingTop=UDim.new(0,8)
+    local buttons={}
+    local selected=1
+    local function pick(index)
+        selected=index
+        chosen.Text=names[index].."    /    "..index.." of "..#names
+        desc.Text=modes[index]
+        example.Text='local Rock = require(game.ReplicatedStorage:WaitForChild("Rock"))\nRock.AtPlayer("'..names[index]..'")'
+        for i,b in ipairs(buttons) do
+            b.BackgroundColor3=i==index and mint or buttonFill
+            b.TextColor3=i==index and contrast or ink
+        end
+    end
+    for i,name in ipairs(names) do
+        local col=(i-1)%3
+        buttons[i]=button(page,name,215+math.floor((i-1)/3)*38,function() pick(i) end,16-8*col,-16,col/3,1/3)
+        buttons[i].TextSize=14
+    end
+    pick(1)
+    label(page,"LocalScript   /   StarterPlayerScripts",472,ink,true,16)
+    button(page,"Select Rock code",612,function()
+        pick(selected)
+        example:CaptureFocus()
+        example.CursorPosition=#example.Text+1
+        example.SelectionStart=1
+        local installed,err=current()
+        if not installed then return report(err or "Install Rock before running this code.",true) end
+        report("Copy with Ctrl+C or Cmd+C. Paste in a LocalScript.")
+    end)
+    label(page,"Optional   /   custom meshes",675,ink,true,17)
+    label(page,"Select the imported RockFragments model.",700,muted)
+    button(page,"Use imported stones",733,function()
+        local rock,err=current()
+        if not rock then return report(err or "Install Rock first.",true) end
+        if rock:FindFirstChild("Assets") then return report("Assets already exist. No replacement made.",true) end
+        local selection=Selection:Get()
+        local model=selection[1]
+        if #selection~=1 or not model:IsA("Model") then return report("Select one imported Model.",true) end
+        local allowed={}
+        for _,prefix in ipairs({"ChipA","ChipB","ChunkA","ChunkB","ChunkC","ShardA","ShardB","ShardC","SlabA","SlabB","SlabC","SlabD","SpikeA","SpikeB"}) do
+            allowed[prefix.."Body"]=true
+            if prefix:sub(1,5)~="Spike" then allowed[prefix.."Cap"]=true end
+        end
+        local parts={}
+        for _,o in ipairs(model:GetDescendants()) do
+            if o:IsA("MeshPart") then
+                local name=o.Name:gsub("%.%d+$","")
+                if not allowed[name] or parts[name] or not o.Archivable then
+                    return report("Check fragment names, duplicates and Archivable.",true)
+                end
+                parts[name]=o
+            end
+        end
+        for name in pairs(allowed) do
+            if not parts[name] then return report("Missing MeshPart: "..name,true) end
+        end
+        local folder=Instance.new("Folder")
+        folder.Name="Assets"
+        local bundle=Instance.new("Model")
+        bundle.Name="RockFragments"
+        bundle.Parent=folder
+        for name,source in pairs(parts) do
+            local part=source:Clone()
+            part:ClearAllChildren()
+            part.Name=name
+            part.Parent=bundle
+        end
+        local msg,warning=commit({{folder,"Parent",rock}},"Add imported rock meshes")
+        if not folder.Parent then folder:Destroy() end
+        report(warning and msg or "26 mesh parts added. Original model kept.",warning)
+    end)
+    label(page,"Built-in shapes work without the FBX.",775,muted)
+    page.CanvasSize=UDim2.fromOffset(0,820)
+    updateRockColors=function() pick(selected) end
+end
+
 -- Contextual help opens over the current tool. Closing it preserves all drafts.
 do
     local guide=node(root,"ScrollingFrame",0,60,0,0,bg,0,1)
     guide.Size=UDim2.new(1,0,1,-104)
     guide.ScrollBarThickness=4
-    guide.CanvasSize=UDim2.fromOffset(0,482)
+    guide.CanvasSize=UDim2.fromOffset(0,523)
     guide.Visible=false
     local language="EN"
     local ok,v=pcall(function() return plugin:GetSetting("VFXToolKits.HelpLanguage") end)
@@ -1753,6 +1884,7 @@ do
         {"Optimize","Reduce continuous effects","Select a model. Choose a total rate and click Analyze. It estimates particles per second and checks straight beams and possible duplicates.","Review with Next. Optimize now applies changes with Undo. Disable copies is optional. Matching layers can be intentional. No objects are deleted.","Reduzir a emissão","Selecione um modelo. Escolha o limite total e clique em Analyze. Ele estima partículas por segundo e procura feixes retos e possíveis duplicatas.","Confira em Next. Optimize now aplica e permite desfazer. Disable copies é opcional. Camadas iguais podem ser intencionais. Nada é excluído."},
         {"Theme","Customize the workspace","Pick a theme to apply it now. For custom colors type a hex code such as #8BEAD5. Corners changes how rounded controls look.","Auto moves the menu to the side on wide docks. Top keeps it above the tools. Save appearance only changes your local interface.","Personalizar o painel","Clique num tema ou digite cores como #8BEAD5. Corners ajusta os cantos dos controles.","Auto move o menu para a lateral em painéis largos. Top mantém o menu no topo. Save appearance salva apenas a interface local."},
     }
+    help[10]={"Rocks","Play a rock effect","Click Install Rock once. Pick a preset. Dash follows your facing direction. For Smash, face a wall.","Select Rock code and copy it into a LocalScript in StarterPlayerScripts. Press Play. The extra FBX is optional.","Usar pedras no jogo","Clique em Install Rock uma vez e escolha um efeito. Dash segue o personagem. Para Smash, fique de frente para uma parede.","Use Select Rock code e copie para um LocalScript em StarterPlayerScripts. Aperte Play. O FBX é opcional."}
     panel(guide,7,6,-14,246)
     local title=label(guide,"",14,mint,true,18)
     local first=label(guide,"",45,ink,false,15)
@@ -1788,8 +1920,8 @@ do
             leave()
         end,16-8*col,-16,col/3,1/3)
     end
-    close=button(guide,"",422,leave,16,-20,0,0.5,mint,bg)
-    lang=button(guide,"",422,function()
+    close=button(guide,"",462,leave,16,-20,0,0.5,mint,bg)
+    lang=button(guide,"",462,function()
         language=language=="EN" and "PT" or "EN"
         syncHelp()
         pcall(function() plugin:SetSetting("VFXToolKits.HelpLanguage",language) end)
@@ -1813,7 +1945,7 @@ local selectionChanged = Selection.SelectionChanged:Connect(function()
     report("Ready")
     refresh()
 end)
-local function historyChanged() updateModuleStatus() clearAudit() invalidateCode() resetLab() clearScan() refresh() end
+local function historyChanged() refreshRock() updateModuleStatus() clearAudit() invalidateCode() resetLab() clearScan() refresh() end
 local undo = ChangeHistoryService.OnUndo:Connect(historyChanged)
 local redo = ChangeHistoryService.OnRedo:Connect(historyChanged)
 plugin.Unloading:Connect(function()

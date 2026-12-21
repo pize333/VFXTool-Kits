@@ -2,6 +2,13 @@
 
 Local smoke checks exercise the UI callbacks, parsers, a mixed selection, blocked writes, unavailable history, failed finalization, presets, five VFX setups, size keypoints and duplicate targets. Mock settings use an in-memory value. The test harness does not reproduce Roblox permissions, serialization, graphics, exact typography or Undo behavior.
 
+## 0.6 verification
+
+- Studio compiled the plugin and all twelve Rock source files inside uncalled functions. This is a syntax check, not strict type analysis.
+- The Library and Shapes logic built 14 templates and 26 MeshParts without block fallback in Studio. Temporary meshes were destroyed. In a separate check, the real preset resolver and AtPlayer used a test character and a recording function instead of playing the effects. All 17 presets reached their expected families with valid vectors.
+- Offline tests exercised installer callbacks with doubles, repeated installation and all generated snippets. Packaged XML source was compared against the archive.
+- Still needed in a test place: native installation and Undo, local character playback, terrain and wall hits, cleanup and performance, multiplayer behavior, optional FBX import and showroom. No published place was modified.
+
 ## 0.5 verification
 
 - Offline Lua checks cover all themes, language switching, notifications, short and standalone snippets, module installation with doubles, repeated calls, conflicting names, protected emitters, duplicate review, changed plans and Undo recording boundaries.

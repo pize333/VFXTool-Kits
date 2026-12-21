@@ -2,6 +2,12 @@
 
 Local smoke checks exercise the UI callbacks, parsers, a mixed selection, blocked writes, unavailable history, failed finalization, presets, five VFX setups, size keypoints and duplicate targets. Mock settings use an in-memory value. The test harness does not reproduce Roblox permissions, serialization, graphics, exact typography or Undo behavior.
 
+## 0.7 verification
+
+- Studio compiled the plugin inside an uncalled function. A separate test ran VFXRuntime with a detached Folder in place of Workspace. The beam started first, the emitter started after 0.3 seconds and ran for 0.55 seconds. Both stopped and the existing light remained enabled.
+- Offline tests covered six tool roots, the launcher, mixed settings, invalid input, attribute clearing, cleanup, timing, resizing, retiming, color edits and snippet selection.
+- Pending native checks include docking, restoring a layout, slider drag at different DPI, module migration, copy and paste, preview cleanup and Undo. Studio denied plugin authoring permission on the test place. Images are simulated.
+
 ## 0.6 verification
 
 - Studio compiled the plugin and all twelve Rock source files inside uncalled functions. This is a syntax check, not strict type analysis.

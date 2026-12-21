@@ -1,10 +1,10 @@
 # VFXToolKits
 
-**0.6.0 · Rock update · Roblox Studio · MIT**
+**0.7.0 · Floating windows · Roblox Studio · MIT**
 
 Build an effect, preview it, then call it from a game script. The plugin includes its own small [VFXRuntime](runtime/VFXRuntime.lua). No external modules or web requests are needed.
 
-[Download the plugin](https://github.com/pize333/VFXTool-Kits/releases/download/v0.6.0/VFXToolKits-0.6.0.rbxmx) · [Guia em português](docs/GUIA-PT.md) · [Testing status](docs/TESTING.md)
+[Download the plugin](https://github.com/pize333/VFXTool-Kits/releases/download/v0.7.0/VFXToolKits-0.7.0.rbxmx) · [Guia em português](docs/GUIA-PT.md) · [Testing status](docs/TESTING.md)
 
 ![Rock presets, Emit Code and Theme in three different palettes](docs/preview.png)
 
@@ -17,6 +17,32 @@ Build an effect, preview it, then call it from a game script. The plugin include
 3. Open **Plugins → VFXToolKits**. Click **? Help** on any tab for an explanation. Select **Português** for the Portuguese guide.
 
 If building from source, use [the plugin Script](src/VFXToolKits.plugin.lua) and add [the child ModuleScript](runtime/VFXRuntime.lua) named exactly `VFXRuntime` before saving. For Rocks, add a second child named Rock using [Rock.luau](runtime/Rock/Rock.luau), its ten dependencies and a RemoteEvent named Replicate. The RBXMX already has this structure. [Studio plugin setup](https://create.roblox.com/docs/studio/plugins).
+
+## Floating windows
+
+Click **Windows** next to **? Help**. Choose any combination of tools. Drag their Studio title bars to place them around your viewport or dock them. They are native Studio widgets, so exact title bar appearance and minimum sizes depend on Studio.
+
+![Independent Emit, Properties, Resize, Retime, Color and Emit Code controls](docs/windows.png)
+
+*Simulated arrangement rendered from the plugin controls. The Studio dock is pending native verification.*
+
+| Window | What it does |
+| --- | --- |
+| Properties | Reads timing on the selection and descendants. Mixed or blank fields are preserved. Apply timing writes numeric attributes. Clear timing removes those three attributes. Enable and Disable change Enabled immediately. |
+| Emit | Plays temporary copies using the saved timing. Stop removes the copies. Selection changes, closing Emit and unloading the plugin also clean up previews. |
+| Emit Code | Select one uniquely named Workspace object. Select all, copy and paste into a LocalScript. Module setup opens the installer. |
+| Resize | Scales particle size curves, beam widths, trail width curves and light range. |
+| Retime | Scales particle and trail lifetime, delay and duration. The last two are stored as attributes. Does not change animation speed or particle velocity. |
+| Color | Pick RGB values or type a hex code. Apply color replaces gradients with a single color. |
+
+**Try a timed effect.** Select a disabled ParticleEmitter with Rate 30. Set Delay to 0.2 and Duration to 0.5, click Apply timing, then Emit. The emitter waits 0.2 seconds and runs for half a second. Existing particles can remain visible for their lifetime. Set Duration to 0 and Burst count to 12 for a single burst. Keep the source disabled when you only want the timed effect. Already enabled effects continue playing.
+
+- **EmitCount** accepts 1–100 whole particles per burst. **EmitDelay** and **EmitDuration** are seconds from 0 to 30. Duration above zero uses Rate for particles. Zero duration produces no flash for beams, trails and lights. The default flash without an attribute is 0.25 seconds.
+- Apply timing replaces existing attributes of the same names. Check for other tools using these names. Studio Undo reverses property and attribute edits. Reset in Resize and Retime resets the input factor only.
+- The floating Emit preview accepts up to 200 effects and 1,000 estimated particles. It uses temporary, non-archivable copies. Keep previews stopped while editing the scene with other tools.
+- Install **VFXRuntime 0.7** to use per-effect timing in game. If ReplicatedStorage already contains an older VFXRuntime, back it up and rename it before installing the new one. Review any custom code before switching. Existing modules are never overwritten.
+- The separate Emit Code window uses the module. In Playback → Emit Code, the legacy Standalone snippet uses its own timing, not these attributes. Module options supply defaults for count and flash. A call-wide delay adds to each EmitDelay.
+
 
 ## Find a tool
 
@@ -54,7 +80,7 @@ The first line loads Rock. Call the second line again from your ability. For exa
 
 **No FBX import is required.** The library builds 14 templates with 26 parts from the supplied data. If mesh creation is unavailable it can fall back to blocks. To use imported meshes, import [RockFragments.fbx](runtime/Rock/RockFragments.fbx) into Studio, select the imported Model and choose **Use imported stones** before Play. The plugin validates all 26 named MeshParts, copies them without children and leaves the selected model in place. Remove the original display model yourself if you no longer need it.
 
-**Rock only:** insert [RockModule-0.6.0.rbxmx](https://github.com/pize333/VFXTool-Kits/releases/download/v0.6.0/RockModule-0.6.0.rbxmx) directly into ReplicatedStorage instead of clicking Install Rock. Use the same snippet. The plugin treats a manual installation as an existing name and will not overwrite it. The [optional showroom](runtime/Rock/RockShowroom.luau) is a separate LocalScript for a test place. It is not automatically installed.
+**Rock only:** insert [RockModule-0.7.0.rbxmx](https://github.com/pize333/VFXTool-Kits/releases/download/v0.7.0/RockModule-0.7.0.rbxmx) directly into ReplicatedStorage instead of clicking Install Rock. Use the same snippet. The plugin treats a manual installation as an existing name and will not overwrite it. The [optional showroom](runtime/Rock/RockShowroom.luau) is a separate LocalScript for a test place. It is not automatically installed.
 
 
 ## Play your first effect

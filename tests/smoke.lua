@@ -14,7 +14,7 @@ local function signal()
     return t
 end
 local function object(kind)
-    local obj = {AbsoluteSize={X=358},kind=kind,Activated=signal(),Focused=signal(),FocusLost=signal(),events={}}
+    local obj = {AbsoluteSize={X=358},kind=kind,MouseButton1Down=signal(),MouseButton1Up=signal(),MouseMoved=signal(),MouseLeave=signal(),Activated=signal(),Focused=signal(),FocusLost=signal(),events={}}
     function obj:GetPropertyChangedSignal(prop)
         self.events[prop] = self.events[prop] or signal()
         return self.events[prop]
@@ -39,7 +39,7 @@ NumberRange,Vector2,Vector3,ColorSequence,NumberSequence = UDim,UDim,UDim,UDim,U
 local hex = Color3.fromRGB
 local colorMeta = {__tostring=function(c) return hex(c.r,c.g,c.b) end}
 function Color3.fromRGB(r,g,b)
-    local c = {r=r,g=g,b=b,type="Color3"}
+    local c = {R=r/255,G=g/255,B=b/255,r=r,g=g,b=b,type="Color3"}
     function c:Lerp(other,t)
         local function blend(k) return math.floor(self[k]*(1-t)+other[k]*t+0.5) end
         return Color3.fromRGB(blend("r"),blend("g"),blend("b"))
@@ -71,10 +71,16 @@ end
 local identity = function(_,v) return v end
 game = {Selection=selection,ChangeHistoryService=history,HttpService={JSONEncode=identity,JSONDecode=identity}}
 function game:GetService(k) return assert(self[k]) end
+local panels={}
 local dock = object("Dock")
 local button = {Click=signal(),SetActive=function() end}
 plugin = {Unloading=signal(),CreateToolbar=function() return {CreateButton=function() return button end} end,
-    CreateDockWidgetPluginGuiAsync=function() return dock end,
+    CreateDockWidgetPluginGuiAsync=function(self,id)
+        if id=="VFXToolKits.Main" then return dock end
+        local obj=object("Dock")
+        panels[id:match("Panel%.(.+)")]=obj
+        return obj
+    end,
     GetSetting=function(self,k) if k=="VFXToolKits.Accent" then return self.accent end return self.saved end, SetSetting=function(self,k,v) if k=="VFXToolKits.Accent" then self.accent=v else self.saved=v end end}
 local slots={}
 local oldGet,oldSet=plugin.GetSetting,plugin.SetSetting
@@ -87,7 +93,7 @@ function plugin:SetSetting(k,v)
     oldSet(self,k,v)
 end
 local modules={}
-game.ReplicatedStorage={GetChildren=function() return modules end,WaitForChild=function() return modules[1] end}
+game.ReplicatedStorage={FindFirstChild=function(self,n) for _,o in ipairs(modules) do if o.Name==n then return o end end end,GetChildren=function() return modules end,WaitForChild=function() return modules[1] end}
 script={FindFirstChild=function() return {IsA=function() return true end,Clone=function()
     local m={Name="VFXRuntime",SetAttribute=function(self,k,v) self[k]=v end,
         GetAttribute=function(self,k) return self[k] end,IsA=function(_,k) return k=="ModuleScript" end}
@@ -405,6 +411,9 @@ local function fx(kind,name)
     local o=effect(kind,name)
     o.Name=name o.Parent=group o.Lifetime=2
     function o:GetAttributes() return self.attributes or {} end
+    function o:GetAttribute(key) return self:GetAttributes()[key] end
+    function o:SetAttribute(key,v) self.attributes=self.attributes or {} self.attributes[key]=v end
+    function o:IsDescendantOf(other) return other==group or other==world end
     function o:GetTags() return self.tags or {} end
     function o:GetChildren() return {} end
     function o:Emit(n) self.emitted=(self.emitted or 0)+n end
@@ -565,3 +574,107 @@ assert(find(dock,"Usar pedras no jogo"))
 click("Voltar para Rocks")
 assert(history.starts==history.ends)
 print("Rock install, duplicate prevention and all 17 snippets passed")
+
+-- Float panels have distinct roots and stay usable when the main dock is closed.
+function group:GetChildren() return self:GetDescendants() end
+local function press(id,key)
+    local b=assert(find(panels[id],key,"TextButton"),id.." "..key)
+    b.Activated:fire()
+end
+local function enter(id,key,value)
+    local field=find(panels[id],key)
+    for _,v in ipairs(panels[id].children[1].children) do if v.Name==key then field=v end end
+    assert(field,key)
+    field.Text=value
+    field:GetPropertyChangedSignal("Text"):fire()
+end
+click("Windows")
+for _,id in ipairs({"Properties","Emit","Emit Code","Resize","Retime","Color"}) do
+    press("Windows",id)
+    assert(panels[id].Enabled)
+end
+selectObjects({group})
+assert(find(panels["Emit Code"],"Select one Workspace effect or group").Text:find('VFX.emit({"Impact"})',1,true))
+assert(find(panels.Properties,"5 effects   ·   3 enabled"))
+enter("Properties","EmitCount","15")
+enter("Properties","EmitDelay","0.3")
+enter("Properties","EmitDuration","0.6")
+press("Properties","Apply timing")
+assert(one:GetAttribute("EmitCount")==15 and beam:GetAttribute("EmitDuration")==0.6)
+assert(beam:GetAttribute("EmitCount")==nil)
+press("Properties","Disable")
+assert(not one.Enabled and not beam.Enabled)
+press("Properties","Enable")
+assert(two.Enabled and flash.Enabled)
+enter("Properties","EmitDuration","31")
+press("Properties","Apply timing")
+assert(hasToast() and one:GetAttribute("EmitDuration")==0.6)
+selectObjects({one})
+one.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,2,0.5),NumberSequenceKeypoint.new(1,3,0)})
+one.Lifetime=NumberRange.new(1,2)
+press("Resize","2")
+press("Resize","Resize now")
+assert(one.Size.Keypoints[1].Value==4 and one.Size.Keypoints[1].Envelope==1)
+press("Retime","0.5")
+press("Retime","Retime now")
+assert(one.Lifetime.Max==1 and one:GetAttribute("EmitDelay")==0.15 and one:GetAttribute("EmitDuration")==0.3)
+enter("Color","#RRGGBB","#FFAA77")
+press("Color","Apply color")
+assert(tostring(one.Color.Keypoints)=="#ffaa77")
+local delayed={}
+task.delay=function(t,f) table.insert(delayed,{t,f}) end
+local copy
+function one:Clone()
+    copy=fx("ParticleEmitter","Preview")
+    copy.Lifetime=self.Lifetime
+    function copy:ClearAllChildren() end
+    function copy:Destroy() self.dead=true end
+    function copy:RemoveTag() end
+    return copy
+end
+press("Emit","Emit")
+assert(delayed[1][1]==0.15)
+table.remove(delayed,1)[2]()
+assert(copy.Enabled and not copy.emitted and not copy.Archivable)
+table.remove(delayed,1)[2]()
+assert(not copy.Enabled)
+press("Emit","Stop")
+assert(copy.dead)
+one:SetAttribute("EmitDuration",0)
+one:SetAttribute("EmitDelay",0)
+delayed={}
+press("Emit","Emit")
+table.remove(delayed,1)[2]()
+assert(copy.emitted==15 and not copy.Enabled)
+press("Emit","Stop")
+assert(copy.dead)
+one.Enabled=false
+one:SetAttribute("EmitDuration",0.4)
+one:SetAttribute("EmitDelay",0.3)
+function one:IsDescendantOf(o) return o==world or o==group end
+env.typeof=function(v) if v==one then return "Instance" end return type(v) end
+local pendingBefore=#pendingCalls
+assert(pendingBefore==0)
+VFX.emit(one)
+table.remove(pendingCalls,1)[2]()
+assert(not one.Enabled and pendingCalls[1][1]==0.3)
+table.remove(pendingCalls,1)[2]()
+assert(one.Enabled and pendingCalls[1][1]==0.4)
+table.remove(pendingCalls,1)[2]()
+assert(not one.Enabled)
+one:SetAttribute("EmitDuration",0)
+one:SetAttribute("EmitDelay",0)
+local initial=one.emitted
+VFX.emit(one)
+table.remove(pendingCalls,1)[2]()
+assert(one.emitted==initial+15)
+press("Properties","Clear timing")
+assert(one:GetAttribute("EmitCount")==nil and one:GetAttribute("EmitDelay")==nil)
+selectObjects({group})
+enter("Retime","Factor","0.5")
+enter("Resize","Factor","2")
+if type(onPanels)=="function" then onPanels(panels) end
+press("Windows","Close tool windows")
+assert(not panels.Emit.Enabled)
+assert(history.starts==history.ends)
+print("Window, attribute, preview and timed runtime checks passed")
